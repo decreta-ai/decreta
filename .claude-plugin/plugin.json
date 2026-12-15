@@ -1,6 +1,6 @@
 {
   "name": "decreta",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Shared decisions for coding agents, with boundaries on who sees what.",
   "author": {
     "name": "Ryan El Khoury"
