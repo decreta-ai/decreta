@@ -1,0 +1,10 @@
+{
+  "name": "decreta",
+  "version": "0.0.1",
+  "description": "Shared decisions for coding agents, with boundaries on who sees what.",
+  "author": {
+    "name": "Ryan El Khoury"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/decreta-ai/decreta"
+}

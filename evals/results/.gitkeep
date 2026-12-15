@@ -1,0 +1,4 @@
+Each real run of evals/two_agent.py writes a dated JSON file here (see TESTING.md level
+4b). Commit a run's result when it is meant to be compared against later ones, such as
+before and after a change to how context is captured or loaded; throwaway runs made while
+developing the eval itself do not need to be kept.

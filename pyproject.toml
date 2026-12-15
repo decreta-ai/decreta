@@ -1,0 +1,40 @@
+[project]
+name = "decreta"
+version = "0.0.1"
+description = "Shared decisions for coding agents, with boundaries on who sees what."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "mypy"]
+# Finding decisions alike in meaning (decreta/similarity.py); without it, words are matched.
+embeddings = ["fastembed>=0.9"]
+
+[project.scripts]
+decreta = "decreta.cli:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["decreta"]
+
+[tool.setuptools.package-data]
+decreta = ["graph_template.html", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = [
+    "live: needs a signed-in Claude Code CLI and makes real model calls (TESTING.md level 4/4b)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "RUF"]

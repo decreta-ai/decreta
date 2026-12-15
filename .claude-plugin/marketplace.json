@@ -1,0 +1,16 @@
+{
+  "name": "decreta",
+  "owner": {
+    "name": "Ryan El Khoury"
+  },
+  "metadata": {
+    "description": "Decreta: shared decisions for coding agents."
+  },
+  "plugins": [
+    {
+      "name": "decreta",
+      "source": "./",
+      "description": "Shared decisions for coding agents, with boundaries on who sees what."
+    }
+  ]
+}

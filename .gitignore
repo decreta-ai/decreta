@@ -1,0 +1,12 @@
+__pycache__/
+*.egg-info/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+# A real run writes a dated file here; commit one deliberately (git add -f) when it is
+# meant to be compared against later, not every throwaway run from developing the eval.
+evals/results/*.json
+# Each machine rebuilds its own cache of decision vectors (decreta/vectors.py).
+.vectors.json

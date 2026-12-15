@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "python3 \"$(git rev-parse --show-toplevel)/bin/decreta\" hook cursor session-start"
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "python3 \"$(git rev-parse --show-toplevel)/bin/decreta\" hook cursor after-tool"
+      }
+    ]
+  }
+}
