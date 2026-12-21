@@ -118,4 +118,5 @@ server nothing.
 
 ## Licence
 
-MIT
+Apache 2.0. See `LICENSE` and `NOTICE`. The licence covers the code, not the Decreta name
+or logo.
