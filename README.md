@@ -34,8 +34,8 @@ next agent, or person, to touch that code is told them first.
   decisions; a line between two concepts means their decisions replace, name or relate to
   each other, or touch the same files. No server, open it in any browser.
 
-It works with Claude Code, Cursor and Codex, needs a Python of 3.10 or later on PATH, and stores
-everything as plain markdown in a Git repo of your own.
+It works with Claude Code, Cursor and Codex (also when run through T3 Code), needs a Python
+of 3.10 or later on PATH, and stores everything as plain markdown in a Git repo of your own.
 
 ## Getting started
 
@@ -74,6 +74,11 @@ Pick one for the whole team: either the plugin, or `.claude/settings.json` commi
 Decreta's hooks, since a teammate with both gets every hook twice. Plugin teams commit only
 `.codex` and `.cursor`, or run `decreta setup --tools` with no names to install no tool hooks.
 Upgrade the pip command and the plugin together, so hooks and agents run the same version.
+
+T3 Code runs Claude Code and Codex with the project's own settings, so the hooks `decreta
+setup` writes fire there as they do in the terminal. If you gave T3 Code its own Claude home
+folder, it skips your user settings and with them the plugin: use the hooks `decreta setup`
+writes rather than the plugin.
 
 ## Commands
 
