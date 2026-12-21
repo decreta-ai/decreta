@@ -25,8 +25,6 @@ def set_up(
     tools: list[str],
     cloud_server: str | None = None,
 ) -> list[Path]:
-    """Claude Code users with the Decreta plugin leave out `claude`, or every hook would
-    run twice."""
     write_config_if_missing(code_root, project, decisions, cloud_server)
     added = []
     if "claude" in tools:

@@ -45,8 +45,8 @@ that tool's documentation and saved as fixtures. The tests check that:
 
 ## 4. Real end-to-end runs
 
-Claude Code is installed in the build environment, so the plugin is loaded into a test
-repo with `--plugin-dir` and driven with headless `claude -p` sessions, checking that the
+Claude Code is installed in the build environment, so Decreta's hooks are given to a test
+repo with `--settings` and driven with headless `claude -p` sessions, checking that the
 context really arrives and that decisions really get recorded. Cursor and Codex are
 checked through their hook fixtures until they can be run the same way.
 

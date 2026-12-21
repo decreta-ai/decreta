@@ -154,7 +154,7 @@ def parser() -> argparse.ArgumentParser:
         nargs="*",
         choices=TOOLS,
         default=list(TOOLS),
-        help="which tools get hooks; leave out claude when Claude Code has the plugin",
+        help="which tools get hooks (all three by default)",
     )
     setup.set_defaults(run=run_setup)
 

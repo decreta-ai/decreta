@@ -1,4 +1,4 @@
-"""Level 4 (TESTING.md): real headless Claude Code sessions with the plugin installed.
+"""Level 4 (TESTING.md): real headless Claude Code sessions with Decreta's hooks.
 
 Marked `live`: it drives the actual `claude` CLI and makes real model calls, so it needs a
 signed-in Claude Code and costs money. CI's `python -m pytest -q` skips it by default
@@ -10,6 +10,7 @@ signed-in Claude Code and costs money. CI's `python -m pytest -q` skips it by de
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -17,10 +18,12 @@ import pytest
 
 from decreta.cli import main
 from decreta.project import find_project
+from decreta.setup import claude_code_hooks
 
 pytestmark = pytest.mark.live
 
-REPO = Path(__file__).parent.parent
+# The hooks `decreta setup` writes, given to each run as settings so nothing is installed.
+DECRETA_HOOKS = json.dumps({"hooks": claude_code_hooks(f'"{sys.executable}" -m decreta')})
 CLAUDE_TIMEOUT = 180
 
 
@@ -40,14 +43,14 @@ def _claude_is_signed_in() -> None:
 
 
 def run_claude(cwd: Path, prompt: str, allowed_tools: str = "") -> subprocess.CompletedProcess[str]:
-    """A real headless session, with the Decreta plugin loaded for this run only."""
+    """A real headless session, with Decreta's hooks for this run only."""
     return subprocess.run(
         [
             "claude",
             "-p",
             prompt,
-            "--plugin-dir",
-            str(REPO),
+            "--settings",
+            DECRETA_HOOKS,
             "--allowedTools",
             allowed_tools,
             "--output-format",

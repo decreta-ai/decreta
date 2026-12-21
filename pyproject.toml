@@ -1,6 +1,6 @@
 [project]
 name = "decreta"
-version = "0.1.0"
+version = "0.1.1"
 description = "Shared decisions for coding agents, with boundaries on who sees what."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -44,3 +44,9 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "RUF"]
+
+# fastembed (and loguru, which it brings) is the optional embeddings extra, so the types are
+# checked without it installed, as CI does.
+[[tool.mypy.overrides]]
+module = ["fastembed", "loguru"]
+ignore_missing_imports = true

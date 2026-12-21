@@ -1,7 +1,7 @@
 """Level 4b (TESTING.md): the two-agent context evaluation.
 
 Marked `live`: runs evals/two_agent.py for real, which drives three headless Claude Code
-sessions (Alice, Bob, and Bob again with the plugin left out as a baseline). Needs a
+sessions (Alice, Bob, and Bob again with the hooks left out as a baseline). Needs a
 signed-in Claude Code and costs money, so it is excluded from CI the same way
 tests/test_live_claude.py is. Run it by hand with:
 

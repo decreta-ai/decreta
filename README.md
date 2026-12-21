@@ -63,22 +63,10 @@ and adds hooks for Claude Code, Cursor and Codex, plus Git hooks that share deci
 you push and fetch them when you pull. Commit `.decreta/config.json` and the tool settings so
 your team gets the same setup.
 
-A team using Claude Code can use the plugin for its Claude Code hooks instead:
-
-```sh
-claude plugin install decreta --marketplace decreta-ai/decreta
-decreta setup --tools codex cursor
-```
-
-Pick one for the whole team: either the plugin, or `.claude/settings.json` committed with
-Decreta's hooks, since a teammate with both gets every hook twice. Plugin teams commit only
-`.codex` and `.cursor`, or run `decreta setup --tools` with no names to install no tool hooks.
-Upgrade the pip command and the plugin together, so hooks and agents run the same version.
+To give only some tools hooks, name them: `decreta setup --tools claude cursor`.
 
 T3 Code runs Claude Code and Codex with the project's own settings, so the hooks `decreta
-setup` writes fire there as they do in the terminal. If you gave T3 Code its own Claude home
-folder, it skips your user settings and with them the plugin: use the hooks `decreta setup`
-writes rather than the plugin.
+setup` writes fire there as they do in the terminal.
 
 ## Commands
 

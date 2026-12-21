@@ -1,13 +1,13 @@
 """TESTING.md level 4b: does a teammate's agent end up knowing what it should?
 
 Alice and Bob are two real headless Claude Code sessions, each in their own clone of a
-small sample project, with the Decreta plugin loaded for the run (`--plugin-dir`). A set of
+small sample project, with Decreta's Claude Code hooks given to the run (`--settings`). A set of
 decisions is planted ahead of time with a mix of visibility, so recall and boundaries can
 be scored against a known answer rather than guessed at. Alice's live session adds one more
 decision of its own, then Bob's live session, in a separate clone, is scored on whether its
 real session-start context held what it should and nothing it should not, and whether its
 code change respects what Alice decided. The same task runs once more for Bob with the
-plugin left out, as the baseline Decreta is compared against.
+hooks left out, as the baseline Decreta is compared against.
 
 Run directly (writes to evals/results/) or through tests/test_live_two_agent_eval.py:
 
@@ -27,6 +27,7 @@ from decreta.cli import main as decreta_main
 from decreta.entry import Entry, Visibility, as_replacement_for, new_entry
 from decreta.entry_folder import save_entry
 from decreta.project import Project, everything_in, find_project
+from decreta.setup import claude_code_hooks
 from decreta.sharing import share
 
 REPO = Path(__file__).parent.parent
@@ -120,10 +121,10 @@ def run() -> dict[str, object]:
         git(alice, "push", "-q", "origin", "implement-refund")
 
         with_decreta = score_bob(
-            root / "bob", remote, decisions_remote, should_see, planted, plugin=True
+            root / "bob", remote, decisions_remote, should_see, planted, with_decreta=True
         )
         without_decreta = score_bob(
-            root / "bob-baseline", remote, decisions_remote, should_see, planted, plugin=False
+            root / "bob-baseline", remote, decisions_remote, should_see, planted, with_decreta=False
         )
         alice_checkout = (alice / "checkout.py").read_text("utf-8")
 
@@ -145,14 +146,14 @@ def score_bob(
     decisions_remote: Path,
     should_see: list[Entry],
     planted: Planted,
-    plugin: bool,
+    with_decreta: bool,
 ) -> Scores:
     bob = new_clone(remote, code_folder, "bob@example.com")
     set_up(bob, decisions_remote)
     git(bob, "fetch", "-q", "origin")
     git(bob, "checkout", "-qb", "partial-refund")
 
-    run = run_claude(bob, BOB_TASK, allowed_tools="Read Edit Write", plugin=plugin)
+    run = run_claude(bob, BOB_TASK, allowed_tools="Read Edit Write", with_decreta=with_decreta)
     context = context_in_transcript(run.stdout) or ""
 
     seen = [entry for entry in should_see if entry.id in context]
@@ -271,7 +272,7 @@ def context_in_transcript(stream_json: str) -> str | None:
 
 
 def run_claude(
-    cwd: Path, prompt: str, allowed_tools: str, plugin: bool = True
+    cwd: Path, prompt: str, allowed_tools: str, with_decreta: bool = True
 ) -> subprocess.CompletedProcess[str]:
     command = [
         "claude",
@@ -283,8 +284,9 @@ def run_claude(
         "stream-json",
         "--verbose",
     ]
-    if plugin:
-        command += ["--plugin-dir", str(REPO)]
+    if with_decreta:
+        hooks = {"hooks": claude_code_hooks(DECRETA_COMMAND)}
+        command += ["--settings", json.dumps(hooks)]
     return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=CLAUDE_TIMEOUT)
 
 
