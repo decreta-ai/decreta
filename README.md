@@ -39,17 +39,17 @@ of 3.10 or later on PATH, and stores everything as plain markdown in a Git repo 
 
 ## Getting started
 
-Install the command (Decreta is not on PyPI yet):
+Install the command:
 
 ```sh
-pip install git+https://github.com/decreta-ai/decreta
+pip install decreta
 ```
 
-Optionally, add the small embedding model (30 MB, CPU only) so `decreta search` and
+Optionally, add the small embedding model (about 65 MB, CPU only) so `decreta search` and
 `decreta record` find decisions alike in meaning, not only in words:
 
 ```sh
-pip install "decreta[embeddings] @ git+https://github.com/decreta-ai/decreta"
+pip install "decreta[embeddings]"
 ```
 
 In your code repo, connect it to a project and install the hooks:

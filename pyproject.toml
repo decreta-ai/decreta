@@ -7,6 +7,12 @@ requires-python = ">=3.10"
 license = "MIT"
 dependencies = []
 
+[project.urls]
+Homepage = "https://decreta.ai"
+Documentation = "https://decreta.ai/docs"
+Source = "https://github.com/decreta-ai/decreta"
+Issues = "https://github.com/decreta-ai/decreta/issues"
+
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "mypy"]
 # Finding decisions alike in meaning (decreta/similarity.py); without it, words are matched.
