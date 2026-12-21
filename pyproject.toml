@@ -1,6 +1,6 @@
 [project]
 name = "decreta"
-version = "0.1.1"
+version = "0.1.2"
 description = "Shared decisions for coding agents, with boundaries on who sees what."
 readme = "README.md"
 requires-python = ">=3.10"

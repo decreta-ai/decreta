@@ -5,6 +5,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from decreta.entry_file import with_utc_written_out
 from decreta.stage import CodeState
 
 # The location variables from `git rev-parse --local-env-vars`. Git sets some of them for its
@@ -168,7 +169,8 @@ def last_push_time(root: Path, branch: str) -> datetime | None:
     for move in (moves or "").splitlines():
         subject, _, selector = move.partition("\t")
         if subject.startswith("update by push") and "@{" in selector:
-            return datetime.fromisoformat(selector.split("@{", 1)[1].rstrip("}"))
+            pushed_at = selector.split("@{", 1)[1].rstrip("}")
+            return datetime.fromisoformat(with_utc_written_out(pushed_at))
     return None
 
 
