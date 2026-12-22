@@ -44,3 +44,7 @@ of every session. Record new ones with `python3 bin/decreta record`, change them
 - Run the tests: `python3 -m pytest`
 - Check style and types: `ruff check . && mypy --strict decreta tests`
 - Try the CLI from the repo: `python3 -m decreta --help`
+
+## Releasing
+
+Bump `version` in `pyproject.toml` on main. Once the checks pass, the publish workflow uploads that version to PyPI, tags it `vX.Y.Z` and creates the GitHub release. No manual release is needed; an unchanged version publishes nothing.
