@@ -76,6 +76,11 @@ your teammates get the decisions when they pull, like any other file. Each teamm
 `decreta setup` after cloning to install the hooks. Commit the tool settings too, so
 everyone gets the same setup.
 
+Set Decreta up inside each repo you want to share. If you run `decreta setup` in a folder
+that is not a Git repo, such as a folder holding several repos, it still works, but only on
+your machine: nothing is committed, and it cannot switch to a team directly. To share
+later, set up each repo and ask your agent to move each decision into the right one.
+
 To give only some tools hooks, name them: `decreta setup --tools claude cursor`.
 
 T3 Code runs Claude Code and Codex with the project's own settings, so the hooks `decreta
