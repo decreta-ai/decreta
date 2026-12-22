@@ -1,0 +1,28 @@
+name: macos
+
+# macOS runners are scarce and billed at 10x, and GitHub sometimes leaves a Mac job
+# waiting for a machine, so the Mac checks run only on main and in a workflow of their
+# own: releases wait for the checks workflow (Linux and Windows) and never for this one.
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy --strict decreta tests
+      - run: decreta --help
+      - run: python -m pytest -q
