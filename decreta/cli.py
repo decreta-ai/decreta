@@ -2,7 +2,9 @@
 
 import argparse
 import getpass
+import importlib.util
 import os
+import subprocess
 import sys
 import urllib.parse
 from collections.abc import Sequence
@@ -40,7 +42,13 @@ from decreta.project import (
     find_project,
     raise_if_bad_project_name,
 )
-from decreta.setup import TOOLS, add_git_hooks, prepare_decisions_repo, set_up
+from decreta.setup import (
+    TOOLS,
+    add_git_hooks,
+    prepare_decisions_folder,
+    set_up,
+    share_through_code_repo,
+)
 from decreta.vectors import vectors_of
 from decreta.visibility import is_seen_by_every_reader_of
 
@@ -110,10 +118,12 @@ def parser() -> argparse.ArgumentParser:
     history_command.add_argument("id")
     history_command.set_defaults(run=run_history)
 
+    lock_help = {
+        "lock": "lock an entry, making it a decree no agent can change; agents lock when asked",
+        "unlock": "unlock a decree so it can change again; only people may do this",
+    }
     for name, is_locked in [("lock", True), ("unlock", False)]:
-        command = subcommands.add_parser(
-            name, help=f"{name} an entry; a locked decision is a decree, only people may do this"
-        )
+        command = subcommands.add_parser(name, help=lock_help[name])
         command.add_argument("id")
         command.set_defaults(run=run_set_lock, is_locked=is_locked)
 
@@ -145,8 +155,8 @@ def parser() -> argparse.ArgumentParser:
 
     setup = subcommands.add_parser("setup", help="connect this repo and install the hooks")
     setup.add_argument("--project", help="the project's name (default: this folder's name)")
-    setup.add_argument("--decisions", help="the decisions folder (default: ../<project>-decisions)")
-    setup.add_argument("--decisions-remote", help="clone or push the decisions repo here")
+    setup.add_argument("--decisions", help="the decisions folder (default: .decreta)")
+    setup.add_argument("--decisions-remote", help=argparse.SUPPRESS)
     setup.add_argument("--cloud", help="share live through this Decreta Cloud server instead")
     setup.add_argument("--command", default=decreta_command(), help="how hooks run Decreta")
     setup.add_argument(
@@ -176,6 +186,9 @@ def parser() -> argparse.ArgumentParser:
     share.add_argument("--from-pre-push", metavar="REMOTE", help=argparse.SUPPRESS)
     share.set_defaults(run=run_share)
     subcommands.add_parser("sync", help="pull everyone's decisions").set_defaults(run=run_sync)
+    subcommands.add_parser(
+        "team", help="share the decisions in .decreta through this repo, instead of only here"
+    ).set_defaults(run=run_team)
 
     subcommands.add_parser(
         "index", help="have Claude Code map the codebase into linked architecture notes"
@@ -303,7 +316,9 @@ def run_graph(options: argparse.Namespace) -> None:
 def run_setup(options: argparse.Namespace) -> None:
     code_root = Path(git.repo_root(Path.cwd()) or Path.cwd())
     project = options.project or code_root.name
-    decisions = options.decisions or f"../{project}-decisions"
+    # A separate decisions repo is only for projects set up that way before.
+    default = f"../{project}-decisions" if options.decisions_remote else ".decreta"
+    decisions = options.decisions or default
     raise_if_bad_project_name(project)
     if options.cloud:
         raise_if_not_https(options.cloud)
@@ -315,9 +330,30 @@ def run_setup(options: argparse.Namespace) -> None:
         print(f"Decisions are shared live through {connected.cloud_server}")
         print(cloud.catch_up(connected))
     else:
-        print(prepare_decisions_repo(connected, options.decisions_remote))
+        print(prepare_decisions_folder(connected, options.decisions_remote))
     for note in add_git_hooks(connected, options.command):
         print(note)
+    offer_search_by_meaning()
+
+
+SEARCH_MODEL = "decreta[embeddings]"
+
+
+def offer_search_by_meaning() -> None:
+    """An agent running setup cannot answer a question, so it is told the command instead,
+    to pass on to its person."""
+    if importlib.util.find_spec("fastembed") is not None:
+        return
+    if not sys.stdin.isatty():
+        print(f'Search by meaning is off. To add it (about 65 MB): pip install "{SEARCH_MODEL}"')
+        return
+    answer = input("Add search by meaning? It downloads about 65 MB. [Y/n] ").strip().lower()
+    if answer not in ("", "y", "yes"):
+        print(f'Skipped. Add it later with: pip install "{SEARCH_MODEL}"')
+        return
+    installed = subprocess.run([sys.executable, "-m", "pip", "install", SEARCH_MODEL], check=False)
+    if installed.returncode != 0:
+        print(f'Could not install it. Try: pip install "{SEARCH_MODEL}"')
 
 
 def run_login(options: argparse.Namespace) -> None:
@@ -374,6 +410,13 @@ def run_sync(options: argparse.Namespace) -> None:
     print(sharing.sync(this_project()))
 
 
+def run_team(options: argparse.Namespace) -> None:
+    try:
+        print(share_through_code_repo(this_project()))
+    except ValueError as problem:
+        raise CommandError(str(problem)) from problem
+
+
 def run_topics(options: argparse.Namespace) -> None:
     project = this_project()
     author = current_reader(project).email
@@ -427,9 +470,7 @@ def with_agent_session(entry: Entry) -> Entry:
 
 def unlocked(entry: Entry) -> Entry:
     if entry.is_locked:
-        raise CommandError(
-            f"{entry.id} is a decree, locked by a person; a person must unlock it first"
-        )
+        raise CommandError(f"{entry.id} is a decree, locked; a person must unlock it first")
     return entry
 
 

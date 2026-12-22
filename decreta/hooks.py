@@ -4,8 +4,9 @@ Each reads the tool's JSON on stdin and prints the tool's JSON on stdout. A hook
 break a session, so any failure prints nothing and is written to `~/.decreta/hook-errors.log`.
 
 Safeguards, so agents change decisions only through the checked `decreta` command: agents
-may not edit decision files directly; locking or unlocking an entry needs a person's live
-approval in Claude Code, and is refused outright in Codex until that is verified safe there.
+may not edit decision files directly. An agent may lock a decision when its person asks, but
+unlocking, which reopens what a person pinned, needs a person's live approval in Claude Code
+and is refused outright in Codex until that is verified safe there.
 """
 
 import json
@@ -31,17 +32,17 @@ PATH_KEYS = ("file_path", "notebook_path", "path", "target_file", "filePath")
 PATCH_FILE_LINE = re.compile(
     r"^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$", re.M
 )
-LOCKING_COMMAND = re.compile(r"decreta[\"']?\s+(?:un)?lock\b")
+UNLOCKING_COMMAND = re.compile(r"decreta[\"']?\s+unlock\b")
 
 EDITING_DECISIONS_REFUSED = (
     "Decision files are changed with `decreta update` or `decreta record`, not edited directly, "
     "so every change is checked."
 )
-LOCKING_ASK_REASON = (
-    "Locking or unlocking a decision is normally done by a person, not an agent. "
-    "Allow this agent to do it this time?"
+UNLOCKING_ASK_REASON = (
+    "Unlocking reopens a decision a person pinned, so it is normally done by a person. "
+    "Allow this agent to unlock it this time?"
 )
-LOCKING_DENY_REASON = "Only a person can lock or unlock a decision."
+UNLOCKING_DENY_REASON = "Only a person can unlock a decision."
 
 Reply = dict[str, Any]
 
@@ -85,8 +86,8 @@ def before_tool_reply(tool: str, project: Project, payload: dict[str, Any]) -> R
     command = shell_command_in(payload)
     if any(project.is_decision_file(path) for path in [*paths, *paths_named_in(command, payload)]):
         return refusal(EDITING_DECISIONS_REFUSED)
-    if LOCKING_COMMAND.search(command):
-        return locking_reply(tool)
+    if UNLOCKING_COMMAND.search(command):
+        return unlocking_reply(tool)
     files = paths + files_named_in(command, payload, project)
     if project.cloud_server and files:
         cloud.pull(project)
@@ -96,14 +97,14 @@ def before_tool_reply(tool: str, project: Project, payload: dict[str, Any]) -> R
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}
 
 
-def locking_reply(tool: str) -> Reply:
+def unlocking_reply(tool: str) -> Reply:
     """Claude Code's "ask" is confirmed (from Claude Code's own docs) to prompt a person, or
     fail closed with no one to ask. Codex's own handling of "ask" is not yet verified, so it
     keeps the older flat refusal until it is, rather than risk an unrecognised value quietly
     falling through to Codex's own default."""
     if tool == "claude":
-        return ask_permission(LOCKING_ASK_REASON)
-    return refusal(LOCKING_DENY_REASON)
+        return ask_permission(UNLOCKING_ASK_REASON)
+    return refusal(UNLOCKING_DENY_REASON)
 
 
 def after_tool_reply(project: Project, payload: dict[str, Any]) -> Reply | None:

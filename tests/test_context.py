@@ -37,7 +37,7 @@ def test_a_summary_says_what_the_entry_is_and_how_settled_it_is() -> None:
     summary = summary_of(entry, "proposed")
 
     assert summary.startswith("- **Use the queue for payments** [decision, proposed on ")
-    assert "feature/queue, not merged yet, decree, locked by a person]" in summary
+    assert "feature/queue, not merged yet, decree, locked]" in summary
     assert summary.endswith("Never call the payments API directly. Send a message to the queue.")
 
 

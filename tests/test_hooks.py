@@ -254,10 +254,8 @@ def test_agents_may_not_edit_private_decision_files_either(
     assert reply["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
-@pytest.mark.parametrize(
-    "command", ["decreta lock abc", "decreta unlock abc", 'python3 "bin/decreta" unlock abc']
-)
-def test_agents_must_ask_a_person_before_locking_or_unlocking(
+@pytest.mark.parametrize("command", ["decreta unlock abc", 'python3 "bin/decreta" unlock abc'])
+def test_agents_must_ask_a_person_before_unlocking(
     command: str, alice: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     payload = {"cwd": str(alice), "tool_name": "Bash", "tool_input": {"command": command}}
@@ -285,6 +283,8 @@ def test_codex_still_gets_a_flat_refusal_until_its_ask_handling_is_verified(
     "command",
     [
         "decreta list",
+        "decreta lock 2026-11-21-use-a-lock-ab12",
+        'python3 "bin/decreta" lock abc',
         'decreta record --title "Pin the lock file" --body "Reproducible builds."',
         "decreta show 2026-11-21-use-a-lock-ab12",
         'git commit -m "decreta: unlock flow"',

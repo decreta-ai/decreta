@@ -28,8 +28,9 @@ When you make a decision worth keeping for the team (an architecture choice, a r
 trade-off and why), record it with `{command} record`. Before changing a decision listed \
 here, update it with `{command} update`; if a different decision takes over, record the \
 new one with `--replaces ID`. If you commit the code for a decision you recorded, add the \
-commit with `{command} update ID --source commit:SHA`. Skip trivial details. Locked entries \
-cannot be changed. Run `{command} --help` for the options."""
+commit with `{command} update ID --source commit:SHA`. Skip trivial details. When the person \
+asks you to lock a decision, run `{command} lock ID`; locked entries cannot be changed, and \
+only a person can unlock one. Run `{command} --help` for the options."""
 
 
 def entries_for(project: Project, stage_for: Callable[[Entry], Stage]) -> list[Entry]:
@@ -133,7 +134,7 @@ def in_reading_order(entries: list[Entry]) -> list[Entry]:
 
 
 def summary_of(entry: Entry, stage: Stage, more_labels: tuple[str, ...] = ()) -> str:
-    decree = ["decree, locked by a person"] if entry.is_locked else []
+    decree = ["decree, locked"] if entry.is_locked else []
     labels = [entry.type, *stage_label(entry, stage), *decree, *more_labels]
     body = shortened(entry.body.strip())
     title = shortened(entry.title, LONGEST_TITLE)

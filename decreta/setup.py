@@ -95,6 +95,27 @@ def add_hooks(path: Path, hooks: Settings, version: int | None = None) -> Path:
     return path
 
 
+IGNORED_DECISIONS = "/.decreta/"
+KEPT_HERE_ONLY = (
+    "Decisions are kept in .decreta on this machine only, so they are lost with it. "
+    "Run `decreta team` to share them through this repo."
+)
+
+
+def prepare_decisions_folder(project: Project, remote: str | None) -> str:
+    """New projects keep decisions in .decreta, ignored by Git until `decreta team` shares
+    them through the code repo. A separate decisions repo (`--decisions-remote`) is kept
+    working for projects set up that way before."""
+    folder = project.decisions_folder
+    if remote is None and is_inside_code_repo(project):
+        folder.mkdir(parents=True, exist_ok=True)
+        if is_shared_through_code_repo(project):
+            return "Decisions in .decreta are shared through this repo"
+        ignore_decisions(project.code_root)
+        return KEPT_HERE_ONLY
+    return prepare_decisions_repo(project, remote)
+
+
 def prepare_decisions_repo(project: Project, remote: str | None) -> str:
     folder = project.decisions_folder
     if has_its_own_repo(project):
@@ -114,6 +135,42 @@ def prepare_decisions_repo(project: Project, remote: str | None) -> str:
     if remote:
         git.run_git(folder, "remote", "add", "origin", remote)
     return f"Decisions repo created at {folder}"
+
+
+def share_through_code_repo(project: Project) -> str:
+    if project.cloud_server:
+        raise ValueError("A cloud project's decisions are shared live through its server")
+    if not is_inside_code_repo(project):
+        raise ValueError(f"The decisions are in {project.decisions_folder}, outside this repo")
+    gitignore = project.code_root / ".gitignore"
+    if gitignore.exists():
+        lines = gitignore.read_text("utf-8").splitlines()
+        kept = [line for line in lines if line != IGNORED_DECISIONS]
+        gitignore.write_text("".join(f"{line}\n" for line in kept), "utf-8")
+    return (
+        "Decisions in .decreta are now shared through this repo. Commit .decreta and push; "
+        "teammates get the decisions when they pull, and each runs `decreta setup` once."
+    )
+
+
+def is_inside_code_repo(project: Project) -> bool:
+    folder = project.decisions_folder.resolve()
+    return git.repo_root(project.code_root) is not None and folder.is_relative_to(
+        project.code_root.resolve()
+    )
+
+
+def is_shared_through_code_repo(project: Project) -> bool:
+    """Shared once the config is committed: a teammate who cloned the repo has it tracked."""
+    tracked = git.run_git(project.code_root, "ls-files", ".decreta")
+    return bool(tracked)
+
+
+def ignore_decisions(code_root: Path) -> None:
+    gitignore = code_root / ".gitignore"
+    lines = gitignore.read_text("utf-8").splitlines() if gitignore.exists() else []
+    if IGNORED_DECISIONS not in lines:
+        gitignore.write_text("".join(f"{line}\n" for line in [*lines, IGNORED_DECISIONS]), "utf-8")
 
 
 def enclosing_repo(folder: Path) -> str | None:

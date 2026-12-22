@@ -23,14 +23,14 @@ def test_a_new_entry_is_dated_and_named_after_its_title() -> None:
 
     assert entry.decided_at == entry.updated_at
     assert entry.decided_at.tzinfo is not None
-    assert entry.id.startswith(f"{entry.decided_at:%Y-%m-%d}-use-the-queue-for-payments-")
+    assert entry.id.startswith("use-the-queue-for-payments-")
     assert problems_with(entry) == []
 
 
 def test_a_new_id_ends_in_64_random_bits_so_it_cannot_be_guessed() -> None:
     entry = new_entry("decision", "Same title", "", "company", "a@x.com")
 
-    assert re.fullmatch(r".*-same-title-[0-9a-f]{16}", entry.id)
+    assert re.fullmatch(r"same-title-[0-9a-f]{16}", entry.id)
 
 
 def test_an_id_with_the_older_short_random_part_is_still_valid() -> None:

@@ -24,8 +24,8 @@ next agent, or person, to touch that code is told them first.
   proposed, then current once merged. Abandoned branches take their decisions with them.
 - **Boundaries.** Entries are private, team or company. Private ones never leave your
   machine.
-- **Safeguards.** Agents cannot edit decision files directly, and a person can lock a
-  decision, making it a decree that no agent can change.
+- **Safeguards.** Agents cannot edit decision files directly. Ask your agent to lock a
+  decision and it becomes a decree no agent can change; only a person can unlock it.
 - **Day one is not empty.** `decreta index` has Claude Code read your codebase and map it
   into linked architecture notes, one per component,
   then files every decision into a topic: the feature or area it is about.
@@ -35,7 +35,8 @@ next agent, or person, to touch that code is told them first.
   each other, or touch the same files. No server, open it in any browser.
 
 It works with Claude Code, Cursor and Codex (also when run through T3 Code), needs a Python
-of 3.10 or later on PATH, and stores everything as plain markdown in a Git repo of your own.
+of 3.10 or later on PATH, and stores everything as plain markdown in your project's
+`.decreta` folder.
 
 ## Getting started
 
@@ -45,23 +46,35 @@ Install the command:
 pip install decreta
 ```
 
-Optionally, add the small embedding model (about 65 MB, CPU only) so `decreta search` and
-`decreta record` find decisions alike in meaning, not only in words:
+In your project, connect it and install the hooks:
+
+```sh
+decreta setup
+```
+
+This writes `.decreta/config.json` and adds hooks for Claude Code, Cursor and Codex.
+Decisions are kept in `.decreta/`, one markdown file each. Setup adds `/.decreta/` to your
+`.gitignore`, so by default they stay on this machine only, like Claude's own memories, and
+are lost with the machine until you share them.
+
+Run in a terminal, setup also offers the small embedding model (about 65 MB, CPU only) so
+`decreta search` and `decreta record` find decisions alike in meaning, not only in words.
+To add it later, or when an agent ran setup for you:
 
 ```sh
 pip install "decreta[embeddings]"
 ```
 
-In your code repo, connect it to a project and install the hooks:
+### Working as a team
 
 ```sh
-decreta setup --decisions-remote git@github.com:your-team/shop-decisions.git
+decreta team
 ```
 
-This writes `.decreta/config.json`, clones or creates the decisions repo next to your code,
-and adds hooks for Claude Code, Cursor and Codex, plus Git hooks that share decisions when
-you push and fetch them when you pull. Commit `.decreta/config.json` and the tool settings so
-your team gets the same setup.
+This stops Git ignoring `.decreta/`. Commit it (the config and the decisions) and push, and
+your teammates get the decisions when they pull, like any other file. Each teammate runs
+`decreta setup` after cloning to install the hooks. Commit the tool settings too, so
+everyone gets the same setup.
 
 To give only some tools hooks, name them: `decreta setup --tools claude cursor`.
 
@@ -80,18 +93,21 @@ setup` writes fire there as they do in the terminal.
 | `decreta search QUERY` | The decisions closest in meaning to a question, plus exact keyword matches |
 | `decreta topics` | File new decisions into topics with one cheap Claude Code call; nothing new, no call |
 | `decreta graph` | Write one HTML file: a map of the concepts your decisions are about, to open in a browser |
-| `decreta lock ID`, `unlock ID` | Stop agents changing a decision; only people can do this |
-| `decreta share`, `sync` | Push or pull decisions by hand; the Git hooks do this for you |
+| `decreta lock ID`, `unlock ID` | Lock a decision so no agent can change it; agents lock when asked, only people unlock |
+| `decreta team` | Share `.decreta/` through the repo instead of keeping it on this machine |
 | `decreta index` | Map the codebase into linked architecture notes with Claude Code, then file topics |
 
 ## Limits, plainly
 
-- Visibility is filtered on each machine, not enforced by a server. Anyone with the
-  decisions repo can read its files. Use separate repos for things that must stay apart.
+- Visibility is filtered on each machine, not enforced by a server. Once a team shares
+  `.decreta/`, anyone with access to the code can read its team and company decisions.
+  Private decisions (`--visibility private`) live in `~/.decreta/private` and never enter
+  the repo.
+- Teammates get a decision when they pull it, so usually once its code is merged.
 - Squash and rebase merges leave no trace Decreta can read, so their decisions stay
   proposed. Prefer merge commits.
 - Cursor cannot refuse an edit before it happens, and a determined agent could still write
-  a file through the shell. The decisions repo's Git history is the backstop.
+  a file through the shell. Git history is the backstop.
 - `decreta search` ranks by meaning with a small local embedding model, then adds exact
   keyword matches; the agent running it judges which really answer. Without the
   `embeddings` extra it matches keywords only. `decreta record` and `update` print the three
@@ -101,8 +117,7 @@ setup` writes fire there as they do in the terminal.
 ## Decreta Cloud
 
 [Decreta Cloud](https://decreta.ai) is the hosted, paid service. It shares decisions live
-instead of on push, and enforces visibility on the server. Point a repo at it instead of a
-decisions repo:
+in seconds instead of on pull, and enforces visibility on the server. Point a repo at it:
 
 ```sh
 decreta login https://app.decreta.ai   # paste the token from "Connect a machine" in the web app
@@ -112,7 +127,9 @@ decreta setup --cloud https://app.decreta.ai --project shop
 Each decision is sent the moment it is recorded (and kept to send later if the server is
 down); hooks pull teammates' decisions at session start and before an edit, so two people's
 agents working at the same time hear about each other within seconds. A teammate's decision
-on a branch not pushed yet shows as "in progress". Private entries never leave the machine.
+on a branch not pushed yet shows as "in progress". The decisions live on the server and in
+`~/.decreta/cloud`, so the project's `.decreta/` only holds `config.json`: commit it so
+teammates connect to the same server. Private entries never leave the machine.
 `decreta search` in a cloud project ranks the decisions already on the machine and asks the
 server nothing.
 

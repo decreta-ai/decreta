@@ -125,6 +125,9 @@ def decision_item(
         "title": entry.title,
         "labels": [entry.type, *status_of(entry, stage_for, is_current)],
         "date": f"{entry.updated_at:%Y-%m-%d}",
+        # Full times, so lists can be sorted by when a decision was made or last changed.
+        "created": entry.decided_at.isoformat(),
+        "updated": entry.updated_at.isoformat(),
         "body": shortened(entry.body.strip()),
         "tags": list(entry.tags),
         "paths": list(entry.paths),
