@@ -47,4 +47,4 @@ of every session. Record new ones with `python3 bin/decreta record`, change them
 
 ## Releasing
 
-Bump `version` in `pyproject.toml` on main. Once the checks pass, the publish workflow uploads that version to PyPI, tags it `vX.Y.Z` and creates the GitHub release. No manual release is needed; an unchanged version publishes nothing.
+Bump `version` in `pyproject.toml` on main, by 1 in the last number only (0.1.2 to 0.1.3) unless the founder asks for another. Once the checks pass, the publish workflow uploads that version to PyPI, tags it `vX.Y.Z` and creates the GitHub release. No manual release is needed; an unchanged version publishes nothing.
