@@ -8,6 +8,7 @@ import pytest
 
 from decreta import cli
 from decreta.cli import main
+from decreta.context import context_for_session_start
 from decreta.project import everything_in, find_project
 from tests.conftest import git, new_clone
 
@@ -145,3 +146,24 @@ def test_a_person_running_setup_is_asked_before_the_model_is_installed(
     assert ran == (
         [[sys.executable, "-m", "pip", "install", "decreta[embeddings]"]] if installs else []
     )
+
+
+def test_a_folder_that_is_not_a_repo_keeps_decisions_here_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    monkeypatch.chdir(workspace)
+    monkeypatch.setenv("DECRETA_USER", "a@example.com")
+
+    assert main(["setup", "--project", "work"]) == 0
+    assert main(["record", "--title", "Use Postgres", "--body", "Joins."]) == 0
+    assert main(["team"]) == 1
+
+    output = capsys.readouterr()
+    assert "not a Git repo" in output.out
+    assert "inside each repo" in output.err
+    assert not (workspace / ".decreta" / ".git").exists()
+    assert len(list((workspace / ".decreta").glob("use-postgres-*.md"))) == 1
+    session = context_for_session_start(find_project(workspace), "decreta")
+    assert "set up inside each repo" in session

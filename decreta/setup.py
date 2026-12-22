@@ -96,6 +96,12 @@ def add_hooks(path: Path, hooks: Settings, version: int | None = None) -> Path:
 
 
 IGNORED_DECISIONS = "/.decreta/"
+OUTSIDE_A_REPO = (
+    "This folder is not a Git repo, so decisions are kept on this machine only and never "
+    "committed. This setup cannot switch to a team directly: to share later, run "
+    "`decreta setup` inside each repo, then ask your agent to move each decision into "
+    "the right repo."
+)
 KEPT_HERE_ONLY = (
     "Decisions are kept in .decreta on this machine only, so they are lost with it. "
     "Run `decreta team` to share them through this repo."
@@ -107,6 +113,9 @@ def prepare_decisions_folder(project: Project, remote: str | None) -> str:
     them through the code repo. A separate decisions repo (`--decisions-remote`) is kept
     working for projects set up that way before."""
     folder = project.decisions_folder
+    if remote is None and not is_a_repo(project.code_root):
+        folder.mkdir(parents=True, exist_ok=True)
+        return OUTSIDE_A_REPO
     if remote is None and is_inside_code_repo(project):
         folder.mkdir(parents=True, exist_ok=True)
         if is_shared_through_code_repo(project):
@@ -140,6 +149,8 @@ def prepare_decisions_repo(project: Project, remote: str | None) -> str:
 def share_through_code_repo(project: Project) -> str:
     if project.cloud_server:
         raise ValueError("A cloud project's decisions are shared live through its server")
+    if not is_a_repo(project.code_root):
+        raise ValueError(OUTSIDE_A_REPO)
     if not is_inside_code_repo(project):
         raise ValueError(f"The decisions are in {project.decisions_folder}, outside this repo")
     gitignore = project.code_root / ".gitignore"
@@ -151,6 +162,10 @@ def share_through_code_repo(project: Project) -> str:
         "Decisions in .decreta are now shared through this repo. Commit .decreta and push; "
         "teammates get the decisions when they pull, and each runs `decreta setup` once."
     )
+
+
+def is_a_repo(folder: Path) -> bool:
+    return git.repo_root(folder) is not None
 
 
 def is_inside_code_repo(project: Project) -> bool:

@@ -33,6 +33,13 @@ asks you to lock a decision, run `{command} lock ID`; locked entries cannot be c
 only a person can unlock one. Run `{command} --help` for the options."""
 
 
+OUTSIDE_A_REPO = """\
+This Decreta setup is in a folder that is not a Git repo, so its decisions stay on this \
+machine and are never committed. If the person wants to share decisions with a team, \
+explain that Decreta has to be set up inside each repo (`decreta setup` there), then \
+move each decision into the repo it belongs to by recording it again there."""
+
+
 def entries_for(project: Project, stage_for: Callable[[Entry], Stage]) -> list[Entry]:
     return entries_shown_to(current_reader(project), everything_in(project).entries, stage_for)
 
@@ -83,6 +90,8 @@ def context_for_session_start(project: Project, command: str) -> str:
     entries = in_reading_order(shown)[:MOST_ENTRIES_AT_SESSION_START]
     lines = ["# Team decisions (from Decreta)", "", ABOUT_THESE_ENTRIES, ""]
     lines += [HOW_TO_RECORD.format(command=command), ""]
+    if git.repo_root(project.code_root) is None:
+        lines += [OUTSIDE_A_REPO, ""]
     lines += [summary_of(entry, stage_for(entry)) for entry in entries] or ["No decisions yet."]
     lines += overlaps_among(project, entries, {entry.id for entry in entries})
     lines += [
