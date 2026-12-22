@@ -33,7 +33,15 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - id: read
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
+          # Only the newest commit on main releases, so an older run never publishes a
+          # version that a later push has already changed.
+          if [ "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" != "$SHA" ]; then
+            echo "is_new=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY" "refs/tags/v$version" > /dev/null; then
