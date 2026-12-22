@@ -1,10 +1,15 @@
+import importlib.util
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+from decreta import cli
 from decreta.cli import main
-from decreta.project import find_project
+from decreta.project import everything_in, find_project
+from tests.conftest import git, new_clone
 
 
 def settings(path: Path) -> dict[str, object]:
@@ -20,7 +25,7 @@ def test_setup_connects_the_repo_and_installs_hooks_for_every_tool(
 
     assert main(["setup", "--project", "shop"]) == 0
 
-    assert find_project(alice).decisions_folder == (alice.parent / "shop-decisions").resolve()
+    assert find_project(alice).decisions_folder == (alice / ".decreta").resolve()
     claude = json.dumps(settings(alice / ".claude" / "settings.json"))
     assert "hook claude session-start" in claude
     assert "hook claude before-tool" in claude
@@ -57,3 +62,86 @@ def test_setup_never_overwrites_an_existing_project_config(
     main(["setup", "--project", "other"])
 
     assert find_project(alice).name == "shop"
+
+
+def set_up_fresh(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(folder)
+    (folder / ".decreta" / "config.json").unlink()
+    git(folder, "rm", "-q", "--cached", ".decreta/config.json")
+    git(folder, "commit", "-q", "-m", "Start without Decreta")
+    assert main(["setup", "--project", "shop"]) == 0
+
+
+def test_decisions_are_kept_in_decreta_on_this_machine_only_by_default(
+    alice: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    set_up_fresh(alice, monkeypatch)
+    assert main(["record", "--title", "Use Postgres", "--body", "Joins."]) == 0
+
+    assert "on this machine only" in capsys.readouterr().out
+    assert len(list((alice / ".decreta").glob("use-postgres-*.md"))) == 1
+    assert (alice / ".gitignore").read_text("utf-8").splitlines() == ["/.decreta/"]
+    assert ".decreta" not in git(alice, "status", "--porcelain", "--untracked-files=all")
+    assert not (alice / ".git" / "hooks" / "pre-push").exists()
+
+
+def test_team_shares_the_decisions_through_the_repo(
+    alice: Path, remote: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_up_fresh(alice, monkeypatch)
+    assert main(["record", "--title", "Use Postgres", "--body", "Joins."]) == 0
+
+    assert main(["team"]) == 0
+    git(alice, "add", ".")
+    git(alice, "commit", "-q", "-m", "Share decisions")
+    git(alice, "push", "-q", "origin", "main")
+
+    assert "/.decreta/" not in (alice / ".gitignore").read_text("utf-8")
+    bob = new_clone(remote, tmp_path / "bob", "bob@example.com")
+    monkeypatch.chdir(bob)
+    assert main(["setup"]) == 0
+    assert "/.decreta/" not in (bob / ".gitignore").read_text("utf-8")
+    assert [entry.title for entry in everything_in(find_project(bob)).entries] == ["Use Postgres"]
+
+
+def test_a_cloud_project_cannot_be_shared_through_the_repo(
+    alice: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(alice)
+    config = {"project": "shop", "cloud": "https://cloud.example"}
+    (alice / ".decreta" / "config.json").write_text(json.dumps(config), "utf-8")
+
+    assert main(["team"]) == 1
+
+
+def test_an_agent_running_setup_is_told_how_to_add_search_by_meaning(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+
+    cli.offer_search_by_meaning()
+
+    assert 'pip install "decreta[embeddings]"' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("answer", "installs"), [("", True), ("y", True), ("n", False)])
+def test_a_person_running_setup_is_asked_before_the_model_is_installed(
+    answer: str, installs: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[list[str]] = []
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda question: answer)
+
+    def run(command: list[str], check: bool) -> subprocess.CompletedProcess[str]:
+        ran.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    cli.offer_search_by_meaning()
+
+    assert ran == (
+        [[sys.executable, "-m", "pip", "install", "decreta[embeddings]"]] if installs else []
+    )

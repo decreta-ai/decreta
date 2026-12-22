@@ -25,6 +25,12 @@
   #search { background: var(--bg); border: 1px solid var(--border); color: var(--text);
     border-radius: 6px; padding: 6px 10px; font-size: 13px; width: 220px; }
   #count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+  #list-all, .sort-bar select, .sort-bar button { background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font: inherit;
+    font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .sort-bar { display: flex; gap: 8px; align-items: center; margin: 4px 0 10px; }
+  .decision-concept { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+  #panel.listing h2::before { display: none; }
   main { position: relative; flex: 1; min-height: 0; }
   #canvas { width: 100%; height: 100%; display: block; cursor: grab; }
   #empty { position: absolute; inset: 0; display: none; align-items: center;
@@ -74,6 +80,7 @@
   <h1>Decreta <span>&middot; decision map</span></h1>
   <input id="search" type="search" placeholder="Find a decision or concept&hellip;">
   <div id="count"></div>
+  <button id="list-all" type="button">All decisions</button>
 </header>
 <main>
   <svg id="canvas"><g id="viewport"></g></svg>
@@ -108,7 +115,7 @@ link. Click a concept to read its decisions; drag to move one, double-click to r
 
   var concepts = DATA.concepts, links = DATA.links;
   var decisionCount = concepts.reduce(function (sum, c) { return sum + c.decisions.length; }, 0);
-  countEl.textContent = decisionCount + " decisions in " + concepts.length + " concepts";
+  countEl.textContent = decisionCount + " decision" + (decisionCount === 1 ? "" : "s") + " in " + concepts.length + " concept" + (concepts.length === 1 ? "" : "s");
 
   if (!concepts.length) {
     document.getElementById("empty").style.display = "flex";
@@ -200,8 +207,69 @@ link. Click a concept to read its decisions; drag to move one, double-click to r
   search.addEventListener("input", function () {
     query = search.value.trim().toLowerCase();
     conceptEls.forEach(function (ce) { ce.el.classList.toggle("dim", !matches(ce.data)); });
-    if (selected) showDetails(selected);
+    if (isListing) showAllDecisions();
+    else if (selected) showDetails(selected);
   });
+
+  // Every decision in one list, newest first by default; the reader picks the date and
+  // can flip the order.
+  var isListing = false, sortBy = "updated", isNewestFirst = true;
+  var SORTS = { updated: "Last updated", created: "Created" };
+  var everyDecision = [];
+  concepts.forEach(function (c) {
+    c.decisions.forEach(function (d) { everyDecision.push({ decision: d, concept: c }); });
+  });
+  document.getElementById("list-all").addEventListener("click", function () {
+    selected = null;
+    showFocus();
+    showAllDecisions();
+  });
+
+  function showAllDecisions() {
+    isListing = true;
+    panel.innerHTML = "";
+    panel.classList.add("listing");
+    var close = element("button", "close", "×");
+    close.addEventListener("click", function () { panel.hidden = true; isListing = false; });
+    panel.appendChild(close);
+    panel.appendChild(element("h2", "", "All decisions"));
+    var bar = element("div", "sort-bar");
+    var choice = element("select");
+    choice.setAttribute("aria-label", "Sort by");
+    Object.keys(SORTS).forEach(function (key) {
+      var option = element("option", "", SORTS[key]);
+      option.value = key;
+      option.selected = key === sortBy;
+      choice.appendChild(option);
+    });
+    choice.addEventListener("change", function () { sortBy = choice.value; showAllDecisions(); });
+    var flip = element("button", "", isNewestFirst ? "Newest first ↓" : "Oldest first ↑");
+    flip.type = "button";
+    flip.setAttribute("aria-label", "Reverse the order");
+    flip.addEventListener("click", function () { isNewestFirst = !isNewestFirst; showAllDecisions(); });
+    bar.appendChild(choice);
+    bar.appendChild(flip);
+    panel.appendChild(bar);
+
+    var shown = everyDecision.filter(function (item) {
+      return !query || hasQuery(item.decision.title) || hasQuery(item.concept.name);
+    });
+    shown.sort(function (a, b) {
+      var difference = Date.parse(a.decision[sortBy]) - Date.parse(b.decision[sortBy]);
+      return isNewestFirst ? -difference : difference;
+    });
+    panel.appendChild(element("h3", "", plural(shown.length, "decision")));
+    var list = element("ul", "decisions");
+    shown.forEach(function (item) {
+      var date = (sortBy === "created" ? "created " : "updated ") + item.decision[sortBy].slice(0, 10);
+      var row = decisionRow(item.decision, date);
+      var button = row.querySelector("button");
+      button.insertBefore(element("div", "decision-concept", item.concept.name), button.firstChild);
+      list.appendChild(row);
+    });
+    panel.appendChild(list);
+    panel.hidden = false;
+  }
 
   function hasQuery(text) { return text.toLowerCase().indexOf(query) !== -1; }
   function matches(c) {
@@ -226,6 +294,7 @@ link. Click a concept to read its decisions; drag to move one, double-click to r
 
   function select(c) {
     selected = c;
+    isListing = false;
     showFocus();
     showDetails(c);
     keepClearOfPanel(c);
@@ -253,6 +322,7 @@ link. Click a concept to read its decisions; drag to move one, double-click to r
 
   function showDetails(c) {
     panel.innerHTML = "";
+    panel.classList.remove("listing");
     panel.style.setProperty("--concept-color", c.color);
     var close = element("button", "close", "×");
     close.addEventListener("click", function () { panel.hidden = true; selected = null; showFocus(); });
@@ -284,12 +354,12 @@ link. Click a concept to read its decisions; drag to move one, double-click to r
     panel.hidden = false;
   }
 
-  function decisionRow(d) {
+  function decisionRow(d, shownDate) {
     var isReplaced = d.labels.indexOf("replaced") !== -1;
     var row = element("li", "decision" + (isReplaced ? " replaced" : ""));
     var toggle = element("button");
     toggle.appendChild(element("div", "decision-title", d.title));
-    toggle.appendChild(element("div", "decision-meta", d.labels.join(" · ") + " · " + d.date));
+    toggle.appendChild(element("div", "decision-meta", d.labels.join(" · ") + " · " + (shownDate || d.date)));
     row.appendChild(toggle);
     var detail = null;
     toggle.addEventListener("click", function () {

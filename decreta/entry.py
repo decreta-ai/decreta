@@ -67,7 +67,7 @@ def new_entry(
 ) -> Entry:
     now = current_time()
     return Entry(
-        id=new_entry_id(title, now),
+        id=new_entry_id(title),
         type=entry_type,
         title=title,
         body=body,
@@ -131,10 +131,11 @@ def normalized_tags(tags: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(tag for tag in cleaned if tag))
 
 
-def new_entry_id(title: str, moment: datetime) -> str:
-    """The title and date are easy to guess, so the random part alone has to keep an id
-    from being guessed by someone who may not see the entry."""
-    return f"{moment:%Y-%m-%d}-{slug_of(title)}-{secrets.token_hex(8)}"
+def new_entry_id(title: str) -> str:
+    """The title is easy to guess, so the random part alone has to keep an id from being
+    guessed by someone who may not see the entry. Entries are sorted by the dates inside
+    them, so the id carries no date: ids made before this one did, and stay valid."""
+    return f"{slug_of(title)}-{secrets.token_hex(8)}"
 
 
 def slug_of(title: str) -> str:

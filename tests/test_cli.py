@@ -47,7 +47,7 @@ def test_a_locked_entry_cannot_be_updated_or_replaced(
 
     assert main(["update", an_entry_id, "--body", "Changed."]) == 1
     assert main(["record", "--title", "Use Mongo", "--body", "x", "--replaces", an_entry_id]) == 1
-    assert "is a decree, locked by a person" in capsys.readouterr().err
+    assert "is a decree, locked; a person must unlock it first" in capsys.readouterr().err
 
 
 def test_an_unlocked_entry_can_be_changed_again(an_entry_id: str) -> None:
