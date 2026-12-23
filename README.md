@@ -1,6 +1,7 @@
 # Decreta
 
-Shared decisions for coding agents, with boundaries on who sees what.
+The decision registry for you, your team and AI agents. A person decides once; every
+agent remembers. Website and docs: [decreta.ai](https://decreta.ai).
 
 ## Why it exists
 
@@ -121,8 +122,12 @@ setup` writes fire there as they do in the terminal.
 
 ## Decreta Cloud
 
-[Decreta Cloud](https://decreta.ai) is the hosted, paid service. It shares decisions live
-in seconds instead of on pull, and enforces visibility on the server. Point a repo at it:
+[Decreta Cloud](https://decreta.ai/cloud) is the hosted, paid service for teams. It shares
+decisions live in seconds instead of on pull, and enforces visibility on the server. It also
+adds a web app where everyone, including people who don't write code, reads decisions on a
+live map, searches them, comments and asks a teammate for a review; an audit history of who
+changed, locked or unlocked each decision; and a choice of which members may unlock.
+Point a repo at it:
 
 ```sh
 decreta login https://app.decreta.ai   # paste the token from "Connect a machine" in the web app
