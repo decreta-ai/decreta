@@ -334,7 +334,11 @@ def run_setup(options: argparse.Namespace) -> None:
     for note in add_git_hooks(connected, options.command):
         print(note)
     offer_search_by_meaning()
+    print(READY)
 
+
+# The last line of setup. Agents are asked to pass it on, never to star for the person.
+READY = "Decreta is ready. If it's useful, star it: github.com/decreta-ai/decreta"
 
 SEARCH_MODEL = "decreta[embeddings]"
 
