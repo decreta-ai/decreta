@@ -1,7 +1,7 @@
 [project]
 name = "decreta"
-version = "0.1.5"
-description = "Shared decisions for coding agents, with boundaries on who sees what."
+version = "0.1.6"
+description = "The decision registry for you, your team and AI agents."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
