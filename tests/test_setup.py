@@ -36,6 +36,18 @@ def test_setup_connects_the_repo_and_installs_hooks_for_every_tool(
     assert "hook cursor after-tool" in json.dumps(cursor)
 
 
+def test_setup_ends_by_asking_for_a_star_without_starring(
+    alice: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(alice)
+    monkeypatch.setattr(cli, "offer_search_by_meaning", lambda: None)
+
+    assert main(["setup", "--project", "shop"]) == 0
+
+    last_line = capsys.readouterr().out.strip().splitlines()[-1]
+    assert last_line == "Decreta is ready. If it's useful, star it: github.com/decreta-ai/decreta"
+
+
 def test_setup_keeps_existing_settings_and_adds_its_hooks_only_once(
     alice: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
