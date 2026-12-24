@@ -22,9 +22,10 @@
   #search { width: 240px; }
   #count { color: var(--muted); font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
     text-transform: uppercase; margin-left: auto; white-space: nowrap; }
-  .sort-bar select, .sort-bar button { background: var(--bg); color: var(--text);
+  .sort-bar { font-size: 12px; }
+  .sort-bar button { background: var(--bg); color: var(--text);
     border: 1px solid var(--line-strong); border-radius: 0; padding: 5px 10px; font: inherit;
-    font-size: 12px; cursor: pointer; white-space: nowrap; }
+    cursor: pointer; white-space: nowrap; }
   .sort-bar { display: flex; gap: 8px; align-items: center; margin: 4px 0 10px; }
   .decision-concept { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
   #panel.listing h2::before { display: none; }
@@ -249,7 +250,9 @@ link. Click a concept to read its decisions; drag to move one, double-click to r
     flip.type = "button";
     flip.setAttribute("aria-label", "Reverse the order");
     flip.addEventListener("click", function () { isNewestFirst = !isNewestFirst; showAllDecisions(); });
-    bar.appendChild(choice);
+    var chooser = element("span", "d-select");
+    chooser.appendChild(choice);
+    bar.appendChild(chooser);
     bar.appendChild(flip);
     panel.appendChild(bar);
 

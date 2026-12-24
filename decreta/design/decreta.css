@@ -83,6 +83,19 @@
 }
 .d-field::placeholder { color: var(--soft); }
 
+/* A selector that looks like the buttons beside it: wrap the <select> in
+   <span class="d-select">; the arrow is drawn after it. */
+.d-select { position: relative; display: inline-flex; }
+.d-select select {
+  appearance: none; -webkit-appearance: none; margin: 0; border-radius: 0;
+  border: 1px solid var(--line-strong); background: var(--ground); color: var(--fg);
+  font: inherit; padding: 5px 28px 5px 10px; cursor: pointer;
+}
+.d-select::after {
+  content: "\25BE"; position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  pointer-events: none; color: var(--fg); font-size: 0.9em;
+}
+
 /* A chip: a mono tag; is-clay for a decree. */
 .d-chip {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
