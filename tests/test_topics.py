@@ -171,11 +171,11 @@ def test_topics_without_claude_says_so(
 ) -> None:
     monkeypatch.chdir(alice)
     recorded(alice, capsys, "--title", "Use FTS5 for search")
-    monkeypatch.setattr("decreta.topics.reply_from_claude", lambda prompt, timeout: None)
+    monkeypatch.setattr("decreta.topics.reply_from_an_agent", lambda prompt, timeout: None)
 
     assert main(["topics"]) == 0
 
-    assert "Claude Code is not available" in capsys.readouterr().out
+    assert "Neither Claude Code nor Codex is available" in capsys.readouterr().out
 
 
 def test_topics_with_nothing_new_makes_no_call(
@@ -183,7 +183,7 @@ def test_topics_with_nothing_new_makes_no_call(
 ) -> None:
     monkeypatch.chdir(alice)
     monkeypatch.setattr(
-        "decreta.topics.reply_from_claude", lambda prompt, timeout: pytest.fail("called Claude")
+        "decreta.topics.reply_from_an_agent", lambda prompt, timeout: pytest.fail("called Claude")
     )
 
     assert main(["topics"]) == 0

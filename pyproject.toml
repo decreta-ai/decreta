@@ -1,6 +1,6 @@
 [project]
 name = "decreta"
-version = "0.1.6"
+version = "0.1.7"
 description = "The decision registry for you, your team and AI agents."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,10 +26,11 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["decreta"]
+packages = ["decreta", "decreta.design"]
 
 [tool.setuptools.package-data]
 decreta = ["graph_template.html", "py.typed"]
+"decreta.design" = ["decreta.css", "decreta-theme.js", "fonts/*.woff2", "fonts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
