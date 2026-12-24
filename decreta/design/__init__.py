@@ -31,7 +31,7 @@ LATIN_EXT = (
 
 
 def font_file(name: str) -> bytes:
-    return HERE.joinpath("fonts", name).read_bytes()
+    return HERE.joinpath("fonts").joinpath(name).read_bytes()
 
 
 def font_faces(font_url: str | None) -> str:
