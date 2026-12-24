@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from importlib import resources
 from pathlib import Path
 
+from decreta import design
 from decreta.context import shortened, stage_label, stages_in
 from decreta.entry import Entry
 from decreta.history import replaced_chain
@@ -44,7 +45,9 @@ def graph_html(project: Project, reader: Reader, visible: list[Entry]) -> str:
         "concepts": concepts_for(topics, decisions, concept_of, stage_for, current_ids),
         "links": links_between(decisions, concept_of),
     }
-    return TEMPLATE.replace(TEMPLATE_PLACEHOLDER, escaped_for_a_script_tag(json.dumps(data)))
+    page = TEMPLATE.replace("/*__DECRETA_DESIGN__*/", design.stylesheet(font_url=None), 1)
+    page = page.replace("/*__DECRETA_THEME__*/", design.theme_script(), 1)
+    return page.replace(TEMPLATE_PLACEHOLDER, escaped_for_a_script_tag(json.dumps(data)))
 
 
 def escaped_for_a_script_tag(data: str) -> str:

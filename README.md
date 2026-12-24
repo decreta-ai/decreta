@@ -97,7 +97,7 @@ setup` writes fire there as they do in the terminal.
 | `decreta history ID` | How an entry changed, and what it replaced; fetched on demand, never shown automatically |
 | `decreta context` | What an agent is told at the start of a session |
 | `decreta search QUERY` | The decisions closest in meaning to a question, plus exact keyword matches |
-| `decreta topics` | File new decisions into topics with one cheap Claude Code call; nothing new, no call |
+| `decreta topics` | File new decisions into topics with one cheap call to your Claude Code, or Codex if you have no Claude Code; nothing new, no call |
 | `decreta graph` | Write one HTML file: a map of the concepts your decisions are about, to open in a browser |
 | `decreta lock ID`, `unlock ID` | Lock a decision so no agent can change it; agents lock when asked, only people unlock |
 | `decreta team` | Share `.decreta/` through the repo instead of keeping it on this machine |

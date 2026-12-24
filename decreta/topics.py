@@ -14,7 +14,7 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from decreta import git
-from decreta.claude import reply_from_claude
+from decreta.claude import reply_from_an_agent
 from decreta.context import entries_for, stages_in
 from decreta.entry import (
     Entry,
@@ -77,9 +77,9 @@ def file_into_topics(project: Project, author: str, branch: str | None) -> str:
     if not waiting:
         return "No company-wide, merged entries are waiting for a topic"
     batch = waiting[:MOST_ENTRIES_PER_RUN]
-    reply = reply_from_claude(prompt_for(topics, batch), CLAUDE_TIMEOUT)
+    reply = reply_from_an_agent(prompt_for(topics, batch), CLAUDE_TIMEOUT)
     if reply is None:
-        return "Claude Code is not available, so no entries were filed into topics"
+        return "Neither Claude Code nor Codex is available, so no entries were filed into topics"
     open_topics = [topic for topic in topics if not topic.is_locked]
     locked_titles = {topic.title.casefold() for topic in topics if topic.is_locked}
     filing = filing_from(reply, open_topics, {entry.id for entry in batch}, locked_titles)

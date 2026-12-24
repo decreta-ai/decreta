@@ -1,0 +1,110 @@
+/* Decreta's design, shared by decreta.ai, Decreta Cloud and `decreta view`.
+   "The Register": hairline rules, square corners, one grotesk and one mono, no shadows and
+   no gradients. Brand colours only: Ink, Paper, Stone, Sand, Mist, and Clay as the one
+   accent, used rarely. Light unless the page sets data-theme="dark" on <html>.
+   Each product copies this file in when it builds (`python -m decreta.design FOLDER`);
+   edit it here, never in a copy. Fonts come first, written by decreta.design. */
+
+:root {
+  --ink: #15121F;
+  --paper: #F6F2EC;
+  --stone: #EFEAE3;
+  --sand: #E4D3BD;
+  --mist: #CEC7DA;
+  --clay: #AE4E2C;
+
+  color-scheme: light;
+  --ground: var(--paper);
+  --panel: var(--stone);
+  --fg: var(--ink);
+  --inv-ground: var(--ink);
+  --inv-fg: var(--paper);
+  --line: color-mix(in srgb, var(--fg) 16%, transparent);
+  --line-strong: color-mix(in srgb, var(--fg) 32%, transparent);
+  --soft: color-mix(in srgb, var(--fg) 62%, transparent);
+
+  /* Six text styles, and no others */
+  --t-display: clamp(2.25rem, 4.4vw, 4.25rem);
+  --t-title: clamp(1.6rem, 2.6vw, 2.5rem);
+  --t-lead: clamp(1.1rem, 1.3vw, 1.25rem);
+  --t-body: 1rem;
+  --t-small: 0.875rem;
+  --t-label: 0.6875rem;
+
+  --sans: "Host Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Martian Mono", ui-monospace, Menlo, monospace;
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #15121F;
+  --panel: #1D1A29;
+  --fg: var(--paper);
+  --inv-ground: var(--paper);
+  --inv-fg: var(--ink);
+}
+
+/* A small label: mono, capitals, tracked. */
+.d-label {
+  font-family: var(--mono); font-size: var(--t-label); font-weight: 400;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft);
+}
+
+/* Buttons: a label cell and an arrow cell, square, filled with Clay from the left on hover.
+   <a class="d-btn solid"><span>Label</span><i aria-hidden="true"></i></a>; drop the <i> for
+   a button with no arrow. Styles: solid, line, paper. */
+.d-btn {
+  position: relative; display: inline-flex; align-items: stretch; height: 40px;
+  border: 1px solid var(--fg); background: transparent; color: var(--fg); padding: 0;
+  font: 500 var(--t-small) var(--sans); letter-spacing: -0.01em; white-space: nowrap;
+  text-decoration: none; cursor: pointer; overflow: hidden; isolation: isolate;
+  transition: transform 160ms var(--out), color 260ms var(--out);
+}
+.d-btn span { display: flex; align-items: center; padding: 0 16px; }
+.d-btn i { display: grid; place-items: center; width: 40px; border-left: 1px solid currentColor; font-style: normal; }
+.d-btn i::before { content: "\2192"; transition: transform 300ms var(--out); }
+.d-btn::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: var(--clay);
+  clip-path: inset(0 100% 0 0); transition: clip-path 380ms var(--out);
+}
+.d-btn:active { transform: scale(0.975); }
+.d-btn.solid { background: var(--fg); color: var(--ground); }
+.d-btn.paper { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+@media (hover: hover) and (pointer: fine) {
+  .d-btn:hover::before { clip-path: inset(0); }
+  .d-btn:hover { color: var(--paper); }
+  .d-btn:hover i::before { transform: translateX(4px); }
+}
+
+/* A field: square, ruled. */
+.d-field {
+  height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 0;
+  background: transparent; color: var(--fg); font: 400 var(--t-small) var(--sans);
+}
+.d-field::placeholder { color: var(--soft); }
+
+/* A chip: a mono tag; is-clay for a decree. */
+.d-chip {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
+  border: 1px solid var(--line-strong); font: 400 10px var(--mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--fg); white-space: nowrap;
+}
+.d-chip.is-clay { background: var(--clay); border-color: var(--clay); color: var(--paper); }
+
+/* A cell: a ruled, square panel. */
+.d-cell { background: var(--panel); border: 1px solid var(--line); }
+
+/* The light and dark switch: a circle, half filled. Needs decreta-theme.js. */
+.d-theme {
+  display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+  border: 1px solid var(--line); background: none; color: var(--fg); cursor: pointer;
+}
+.d-theme::before {
+  content: ""; width: 14px; height: 14px; border-radius: 50%;
+  border: 1.5px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+.d-theme:hover { background: var(--panel); }
+
+@media (prefers-reduced-motion: reduce) {
+  .d-btn, .d-btn::before, .d-btn i::before { transition: none; }
+}

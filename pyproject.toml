@@ -26,10 +26,11 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["decreta"]
+packages = ["decreta", "decreta.design"]
 
 [tool.setuptools.package-data]
 decreta = ["graph_template.html", "py.typed"]
+"decreta.design" = ["decreta.css", "decreta-theme.js", "fonts/*.woff2", "fonts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
