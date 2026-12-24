@@ -1,6 +1,6 @@
 [project]
 name = "decreta"
-version = "0.1.6"
+version = "0.1.7"
 description = "The decision registry for you, your team and AI agents."
 readme = "README.md"
 requires-python = ">=3.10"
