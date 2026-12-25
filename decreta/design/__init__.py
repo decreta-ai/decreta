@@ -1,11 +1,17 @@
-"""Decreta's design, shared by decreta.ai, Decreta Cloud and `decreta view`: one stylesheet
-(decreta.css), one light and dark switch (decreta-theme.js) and the two fonts, Host Grotesk
-and Martian Mono (SIL Open Font License, licences beside them).
+"""Decreta's design, shared by decreta.ai, Decreta Cloud and `decreta graph`: one stylesheet
+(decreta.css), one light and dark switch (decreta-theme.js), the two fonts, Host Grotesk
+and Martian Mono (SIL Open Font License, licences beside them), and the map itself.
 
     python -m decreta.design FOLDER [--font-url URL]
 
 writes decreta.css (its fonts loaded from URL, by default "fonts/"), decreta-theme.js and
 fonts/ into FOLDER, so a product's build copies them in rather than keeping its own copy.
+
+    python -m decreta.design FOLDER --map-source
+
+writes the map's source (app/: the side column, the map, the decision panel and their
+styles) into FOLDER. Decreta Cloud builds its map from it; `decreta graph` uses the same
+source built once, in map-build/ (rebuild it with `npm run build` in webui/).
 """
 
 import argparse
@@ -71,10 +77,26 @@ def write_to(folder: Path, font_url: str = "fonts/") -> None:
                 shutil.copyfile(path, folder / "fonts" / font.name)
 
 
+def write_map_source_to(folder: Path) -> None:
+    """The map's own source (React and TypeScript), for an app that builds the same map:
+    Decreta Cloud copies it in before it builds, so there is one map to change. Whatever
+    was there is replaced, so a file removed here is removed there too."""
+    if folder.exists():
+        shutil.rmtree(folder)
+    # Installed as plain files, so the folder has a real path on disk.
+    source = Path(str(HERE.joinpath("app")))
+    shutil.copytree(source, folder, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+
+
 def main() -> None:
     options = argparse.ArgumentParser(prog="python -m decreta.design", description=__doc__)
     options.add_argument("folder", type=Path)
     options.add_argument("--font-url", default="fonts/")
+    options.add_argument("--map-source", action="store_true", help="write the map's source instead")
     chosen = options.parse_args()
+    if chosen.map_source:
+        write_map_source_to(chosen.folder)
+        print(f"Wrote the map's source into {chosen.folder}")
+        return
     write_to(chosen.folder, chosen.font_url)
     print(f"Wrote Decreta's design into {chosen.folder}")
