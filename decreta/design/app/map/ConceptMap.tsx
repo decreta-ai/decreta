@@ -1,0 +1,244 @@
+// The map: one circle per concept, a line where their decisions link. React draws the
+// shapes; their positions move every frame, so those are written straight to the elements.
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type Ref } from "react";
+import { isInFlight } from "../people";
+import type { Concept, Link } from "../map-types";
+import { isUnfiled, linksTouching, reasonsText } from "./concepts";
+import { emptySimulation, placeConcepts, radiusOf, reheat, settle, SETTLED_ALPHA, tick, type Node } from "./layout";
+import { fittedView, transformOf, viewCentredOn, zoomedView, type View } from "./view";
+
+export type MapControls = { focusOn: (conceptId: string) => void };
+
+type ConceptMapProps = {
+  concepts: Concept[];
+  links: Link[];
+  selectedId: string | null;
+  matchingIds: Set<string>;
+  onSelect: (conceptId: string | null) => void;
+  ref: Ref<MapControls>;
+};
+
+// A press that moves only a few pixels is still a click.
+const CLICK_SLOP = 4;
+const PHONE_WIDTH = 760;
+const PANEL_ROOM = 420;
+
+type Press = { startX: number; startY: number; offsetX: number; offsetY: number; dragged: Node | null };
+
+function keyOf(link: Link): string {
+  return `${link.from} ${link.to}`;
+}
+
+function nearIds(focusId: string | null, links: Link[]): Set<string> {
+  if (!focusId) return new Set();
+  return new Set([focusId, ...linksTouching(focusId, links).flatMap((link) => [link.from, link.to])]);
+}
+
+export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect, ref }: ConceptMapProps) {
+  const svg = useRef<SVGSVGElement>(null);
+  const viewport = useRef<SVGGElement>(null);
+  const simulation = useRef(emptySimulation());
+  const view = useRef<View>({ scale: 1, x: 0, y: 0 });
+  const conceptElements = useRef(new Map<string, SVGGElement>());
+  const linkElements = useRef(new Map<string, SVGLineElement>());
+  const press = useRef<Press | null>(null);
+  const wasDrag = useRef(false);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  function measure() {
+    simulation.current.width = svg.current?.clientWidth || 800;
+    simulation.current.height = svg.current?.clientHeight || 600;
+  }
+
+  function showView(next: View) {
+    view.current = next;
+    viewport.current?.setAttribute("transform", transformOf(next));
+  }
+
+  function paint() {
+    const { nodes, byId } = simulation.current;
+    for (const node of nodes) {
+      conceptElements.current.get(node.id)?.setAttribute("transform", `translate(${node.x},${node.y})`);
+    }
+    for (const link of simulation.current.links) {
+      const line = linkElements.current.get(keyOf(link));
+      const from = byId.get(link.from), to = byId.get(link.to);
+      if (!line || !from || !to) continue;
+      line.setAttribute("x1", String(from.x));
+      line.setAttribute("y1", String(from.y));
+      line.setAttribute("x2", String(to.x));
+      line.setAttribute("y2", String(to.y));
+    }
+  }
+
+  useLayoutEffect(() => {
+    const current = simulation.current;
+    const isFirstDraw = current.nodes.length === 0;
+    measure();
+    placeConcepts(current, concepts, links);
+    if (isFirstDraw && current.nodes.length) {
+      settle(current);
+      showView(fittedView(current.nodes, current.width, current.height));
+    }
+    paint();
+  }, [concepts, links]);
+
+  useEffect(() => {
+    let frame = requestAnimationFrame(function step() {
+      const current = simulation.current;
+      if (current.alpha > SETTLED_ALPHA && current.nodes.length) {
+        tick(current);
+        paint();
+      }
+      frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    const canvas = svg.current!;
+    function follow(event: globalThis.PointerEvent) {
+      const current = press.current;
+      if (!current) return;
+      if (Math.abs(event.clientX - current.startX) + Math.abs(event.clientY - current.startY) > CLICK_SLOP) {
+        wasDrag.current = true;
+      }
+      if (current.dragged) {
+        if (wasDrag.current) dragTo(current.dragged, event);
+      } else {
+        showView({ ...view.current, x: event.clientX - current.offsetX, y: event.clientY - current.offsetY });
+      }
+    }
+    function dragTo(node: Node, event: globalThis.PointerEvent) {
+      const rect = canvas.getBoundingClientRect();
+      node.x = (event.clientX - rect.left - view.current.x) / view.current.scale;
+      node.y = (event.clientY - rect.top - view.current.y) / view.current.scale;
+      node.isPinned = true;
+      reheat(simulation.current);
+    }
+    function release() {
+      press.current = null;
+    }
+    function zoom(event: WheelEvent) {
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      showView(zoomedView(view.current, event.clientX - rect.left, event.clientY - rect.top, event.deltaY < 0));
+    }
+    window.addEventListener("pointermove", follow);
+    window.addEventListener("pointerup", release);
+    canvas.addEventListener("wheel", zoom, { passive: false });
+    return () => {
+      window.removeEventListener("pointermove", follow);
+      window.removeEventListener("pointerup", release);
+      canvas.removeEventListener("wheel", zoom);
+    };
+  }, []);
+
+  useImperativeHandle(ref, () => ({
+    focusOn(conceptId: string) {
+      const node = simulation.current.byId.get(conceptId);
+      if (!node) return;
+      measure();
+      const { width, height } = simulation.current;
+      const visibleWidth = window.innerWidth <= PHONE_WIDTH ? width : width - PANEL_ROOM;
+      showView(viewCentredOn(node, view.current, visibleWidth, height));
+    },
+  }), []);
+
+  function startPress(event: PointerEvent, dragged: Node | null) {
+    press.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: event.clientX - view.current.x,
+      offsetY: event.clientY - view.current.y,
+      dragged,
+    };
+    wasDrag.current = false;
+  }
+
+  function unpin(conceptId: string) {
+    const node = simulation.current.byId.get(conceptId);
+    if (node) node.isPinned = false;
+    reheat(simulation.current);
+  }
+
+  const isSelectedShown = concepts.some((concept) => concept.id === selectedId);
+  const focusId = hoveredId ?? (isSelectedShown ? selectedId : null);
+  const near = nearIds(focusId, links);
+  const nameOf = new Map(concepts.map((concept) => [concept.id, concept.name]));
+
+  return (
+    <svg
+      ref={svg}
+      className={focusId ? "canvas focusing" : "canvas"}
+      aria-label="Map of the team's decisions"
+      onPointerDown={(event) => startPress(event, null)}
+      onClick={() => { if (!wasDrag.current && selectedId) onSelect(null); }}
+    >
+      <ConstructionLines />
+      <g ref={viewport}>
+        {links.map((link) => (
+          <line
+            key={keyOf(link)}
+            ref={(line) => {
+              if (line) linkElements.current.set(keyOf(link), line);
+              return () => { linkElements.current.delete(keyOf(link)); };
+            }}
+            className={link.from === focusId || link.to === focusId ? "link near" : "link"}
+            strokeWidth={Math.min(1 + link.weight * 0.5, 4)}
+          >
+            <title>{`${nameOf.get(link.from)} and ${nameOf.get(link.to)}: ${reasonsText(link)}`}</title>
+          </line>
+        ))}
+        {concepts.map((concept) => {
+          const radius = radiusOf(concept);
+          const inFlight = concept.decisions.filter((decision) => isInFlight(decision.stage)).length;
+          const hasDecree = concept.decisions.some((decision) => decision.is_decree);
+          const classes = [
+            "concept", near.has(concept.id) && "near", !matchingIds.has(concept.id) && "dim",
+            concept.id === selectedId && "selected", isUnfiled(concept.id) && "unfiled",
+          ];
+          return (
+            <g
+              key={concept.id}
+              ref={(group) => {
+                if (group) conceptElements.current.set(concept.id, group);
+                return () => { conceptElements.current.delete(concept.id); };
+              }}
+              className={classes.filter(Boolean).join(" ")}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                startPress(event, simulation.current.byId.get(concept.id) ?? null);
+              }}
+              onDoubleClick={(event) => { event.stopPropagation(); unpin(concept.id); }}
+              onClick={(event) => { event.stopPropagation(); if (!wasDrag.current) onSelect(concept.id); }}
+              onPointerEnter={() => setHoveredId(concept.id)}
+              onPointerLeave={() => setHoveredId(null)}
+            >
+              {inFlight > 0 && <circle className="in-flight-ring" r={radius + 8} />}
+              <circle className="concept-circle" r={radius} />
+              {hasDecree && <circle className="decree-dot" cx={radius * Math.SQRT1_2} cy={-radius * Math.SQRT1_2} r={5} />}
+              <text className="concept-count">{concept.decisions.length}</text>
+              <text className="concept-name" y={radius + 26}>{concept.name}</text>
+              {inFlight > 0 && <text className="concept-flight" y={radius + 44}>{`${inFlight} in flight`}</text>}
+            </g>
+          );
+        })}
+      </g>
+    </svg>
+  );
+}
+
+// The brand's fine-line pattern behind the map: it stays put while the map pans, and its
+// single Clay dot sits where the lines meet.
+function ConstructionLines() {
+  return (
+    <svg className="construction" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <line x1="0" y1="560" x2="1000" y2="560" />
+      <line x1="700" y1="0" x2="700" y2="1000" />
+      <line x1="260" y1="1000" x2="1000" y2="260" />
+      <circle cx="700" cy="560" r="300" />
+      <circle className="construction-dot" cx="700" cy="560" r="4" />
+    </svg>
+  );
+}

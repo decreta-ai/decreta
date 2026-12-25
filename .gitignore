@@ -10,3 +10,4 @@ build/
 evals/results/*.json
 # Each machine rebuilds its own cache of decision vectors (decreta/vectors.py).
 .vectors.json
+webui/node_modules/

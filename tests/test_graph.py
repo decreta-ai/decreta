@@ -12,11 +12,16 @@ from decreta.visibility import Reader
 ALICE = "alice@example.com"
 
 
-def data_in(html: str) -> dict[str, Any]:
-    marker = "var DATA = "
+def snapshot_in(html: str) -> dict[str, Any]:
+    marker = '<script id="decreta-data" type="application/json">'
     start = html.index(marker) + len(marker)
-    end = html.index(";\n", start)
-    data: dict[str, Any] = json.loads(html[start:end])
+    end = html.index("</script>", start)
+    snapshot: dict[str, Any] = json.loads(html[start:end])
+    return snapshot
+
+
+def data_in(html: str) -> dict[str, Any]:
+    data: dict[str, Any] = snapshot_in(html)["map"]
     return data
 
 
@@ -209,5 +214,41 @@ def test_an_empty_graph_still_renders_a_valid_page(project: Project) -> None:
     html = graph_html(project, Reader(ALICE), [])
 
     assert html.startswith("<!doctype html>")
-    assert data_in(html) == {"concepts": [], "links": []}
-    assert "__DECRETA_GRAPH_DATA__" not in html
+    assert data_in(html) == {
+        "concepts": [],
+        "links": [],
+        "in_flight": [],
+        "people": [],
+        "reviews_waiting_on_you": [],
+    }
+    assert snapshot_in(html)["project"] == project.name
+
+
+def test_each_decision_carries_what_the_cloud_map_draws(project: Project) -> None:
+    (entry,) = saved(
+        project,
+        a_decision("Queue", "Body.", contributors=("bob@example.com", "claude-session:abc123")),
+    )
+
+    data = data_in(graph_html(project, Reader(ALICE), [entry]))
+
+    (item,) = data["concepts"][0]["decisions"]
+    assert item["author"] == {
+        "email": ALICE,
+        "name": None,
+        "github": None,
+        "avatar": None,
+        "role": None,
+    }
+    assert [person["email"] for person in item["contributors"]] == ["bob@example.com"]
+    assert item["agent_sessions"] == ["abc123"]
+    assert (item["comments"], item["reviews"], item["contradicts"]) == ([], [], [])
+    assert [(person["email"], person["decisions"]) for person in data["people"]] == [(ALICE, 1)]
+
+
+def test_the_page_loads_nothing_from_the_network(project: Project) -> None:
+    html = graph_html(project, Reader(ALICE), [])
+
+    assert "default-src 'none'" in html
+    assert "http://" not in html.split("<script", 1)[0]
+    assert "<script src" not in html and "<link" not in html

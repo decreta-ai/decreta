@@ -4,16 +4,21 @@ few dozen nodes however many decisions there are; clicking one lists its decisio
 Two concepts are linked when their decisions are: one replaces, names (`[[id]]`) or
 lists as `related` a decision in the other, or both touch the same file.
 
-Static and self-contained: no server, no model call, and no network request once it is
-open, drawn with a small force layout written for this file.
+It is the same map Decreta Cloud shows, built from the same source (decreta/design/app),
+with the data in the same shape; only what needs a server (comments, reviews, unlocking,
+live updates) is left out. Static and self-contained: no server, no model call, and no
+network request once it is open.
 """
 
+import html
 import json
 import re
 from collections import Counter
 from collections.abc import Callable, Iterator
+from datetime import datetime
 from importlib import resources
 from pathlib import Path
+from typing import cast
 
 from decreta import design
 from decreta.context import shortened, stage_label, stages_in
@@ -30,24 +35,145 @@ UNFILED = ":unfiled"
 Concept = dict[str, object]
 Link = dict[str, object]
 
-TEMPLATE_PLACEHOLDER = '"__DECRETA_GRAPH_DATA__"'
-TEMPLATE = resources.files("decreta").joinpath("graph_template.html").read_text(encoding="utf-8")
+Person = dict[str, str | None]
+
+AGENT_SESSION = "claude-session:"
+IN_FLIGHT: tuple[Stage, ...] = ("local", "in_progress", "proposed")
+
+BUILT = resources.files("decreta.design").joinpath("map-build")
+# Nothing is fetched: the script, styles, fonts and data are all in the page.
+POLICY = (
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    "font-src data:; img-src data:; base-uri 'none'; form-action 'none'"
+)
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{policy}">
+<title>Decreta: {title}</title>
+<style>{fonts}
+{styles}</style>
+</head>
+<body>
+<div id="root"></div>
+<script id="decreta-data" type="application/json">{data}</script>
+<script type="module">{script}</script>
+</body>
+</html>
+"""
 
 
 def graph_html(project: Project, reader: Reader, visible: list[Entry]) -> str:
+    snapshot = {
+        "project": project.name,
+        "written": f"{datetime.now():%d %B %Y at %H:%M}",
+        "map": map_data(project, reader, visible),
+    }
+    return PAGE.format(
+        policy=POLICY,
+        title=html.escape(project.name),
+        fonts=design.font_faces(None),
+        styles=BUILT.joinpath("decreta-map.css").read_text("utf-8"),
+        data=escaped_for_a_script_tag(json.dumps(snapshot)),
+        script=escaped_for_a_script_tag(BUILT.joinpath("decreta-map.js").read_text("utf-8")),
+    )
+
+
+def map_data(project: Project, reader: Reader, visible: list[Entry]) -> dict[str, object]:
+    """The map in the shape Decreta Cloud serves it, so one map draws both."""
     stage_for = stages_in(project)
     current_ids = {entry.id for entry in visible}
     entries = entries_to_draw(project, reader, visible)
     topics = [entry for entry in visible if entry.type == "topic"]
     decisions = [entry for entry in entries if entry.type != "topic"]
     concept_of = concepts_of(decisions, topics)
-    data = {
-        "concepts": concepts_for(topics, decisions, concept_of, stage_for, current_ids),
+    concepts = concepts_for(topics, decisions, concept_of, stage_for, current_ids)
+    by_id = {entry.id: entry for entry in decisions}
+    for concept in concepts:
+        for item in cast(list[dict[str, object]], concept["decisions"]):
+            entry = by_id[str(item["id"])]
+            item.update(who_and_where(entry, stage_for(entry), person_named))
+    current = [entry for entry in decisions if entry.id in current_ids]
+    return {
+        "concepts": concepts,
         "links": links_between(decisions, concept_of),
+        "in_flight": branches_in_flight(current, stage_for, person_named, concept_of),
+        "people": people_with_counts(current, stage_for, person_named),
+        "reviews_waiting_on_you": [],
     }
-    page = TEMPLATE.replace("/*__DECRETA_DESIGN__*/", design.stylesheet(font_url=None), 1)
-    page = page.replace("/*__DECRETA_THEME__*/", design.theme_script(), 1)
-    return page.replace(TEMPLATE_PLACEHOLDER, escaped_for_a_script_tag(json.dumps(data)))
+
+
+def person_named(email: str) -> Person:
+    """On this machine a person is only their email; Cloud adds their name and picture."""
+    return {"email": email, "name": None, "github": None, "avatar": None, "role": None}
+
+
+def who_and_where(entry: Entry, stage: Stage, person: Callable[[str], Person]) -> dict[str, object]:
+    """Who made a decision and where its branch is. Comments, reviews and overlaps start
+    empty; Cloud fills them in."""
+    return {
+        "body": entry.body.strip(),
+        "stage": stage,
+        "branch": entry.branch,
+        "is_decree": entry.is_locked,
+        "author": person(entry.author),
+        "contributors": [
+            person(other) for other in entry.contributors if not other.startswith(AGENT_SESSION)
+        ],
+        "agent_sessions": [
+            other.removeprefix(AGENT_SESSION)
+            for other in entry.contributors
+            if other.startswith(AGENT_SESSION)
+        ],
+        "comments": [],
+        "reviews": [],
+        "contradicts": [],
+    }
+
+
+def branches_in_flight(
+    decisions: list[Entry],
+    stage_for: Callable[[Entry], Stage],
+    person: Callable[[str], Person],
+    concept_of: dict[str, str],
+) -> list[dict[str, object]]:
+    """Each branch with decisions not yet merged, most recently active first."""
+    branches: dict[tuple[str, str], list[Entry]] = {}
+    for entry in sorted(decisions, key=lambda entry: entry.updated_at, reverse=True):
+        if stage_for(entry) in IN_FLIGHT and entry.branch:
+            branches.setdefault((entry.author, entry.branch), []).append(entry)
+    return [
+        {
+            "author": person(author),
+            "branch": branch,
+            "stage": stage_for(entries[0]),
+            "decisions": [
+                {"id": entry.id, "title": entry.title, "concept": concept_of[entry.id]}
+                for entry in entries
+            ],
+        }
+        for (author, branch), entries in branches.items()
+    ]
+
+
+def people_with_counts(
+    decisions: list[Entry], stage_for: Callable[[Entry], Stage], person: Callable[[str], Person]
+) -> list[dict[str, object]]:
+    """Everyone who made a current decision, most decisions first."""
+    made = Counter(entry.author for entry in decisions)
+    return [
+        {
+            **person(email),
+            "id": number,
+            "decisions": count,
+            "in_flight": sum(
+                1 for entry in decisions if entry.author == email and stage_for(entry) in IN_FLIGHT
+            ),
+        }
+        for number, (email, count) in enumerate(made.most_common(), start=1)
+    ]
 
 
 def escaped_for_a_script_tag(data: str) -> str:
