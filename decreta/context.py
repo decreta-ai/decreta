@@ -10,6 +10,7 @@ from typing import cast
 from decreta import git
 from decreta.cloud import reported_contradictions, reported_stages
 from decreta.entry import Entry
+from decreta.entry_folder import ENTRY_FILE_SUFFIX
 from decreta.project import Project, current_reader, everything_in
 from decreta.selection import entries_shown_to
 from decreta.stage import Stage, stage_of, stage_on_main
@@ -68,6 +69,12 @@ def stages_in(project: Project) -> Callable[[Entry], Stage]:
     def code_on_main() -> tuple[bool, datetime | None]:
         return git.code_on_main(project.code_root, project.main_branch)
 
+    @cache
+    def files_on_main() -> set[str]:
+        return git.file_names_on_main(
+            project.code_root, project.decisions_folder, project.main_branch
+        )
+
     def stage_for(entry: Entry) -> Stage:
         if entry.branch is None:
             return "current"
@@ -76,6 +83,10 @@ def stages_in(project: Project) -> Callable[[Entry], Stage]:
         if entry.branch == project.main_branch:
             is_mine = entry.author == email
             return stage_on_main(entry.decided_at, *code_on_main()) if is_mine else "current"
+        # A decision's file reaches main only with its branch, so once it is there the
+        # decision is merged, however the branch was merged or wherever it was recorded.
+        if f"{entry.id}{ENTRY_FILE_SUFFIX}" in files_on_main():
+            return "current"
         if not is_from_this_repo(entry):
             return "proposed"
         return stage_on(entry.branch, entry.base_commit)

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -106,6 +107,22 @@ def test_an_entry_from_before_the_repo_was_renamed_is_judged_by_this_repos_git(
     entry = an_entry(repo="old-name", branch="feature/x", base_commit=base)
 
     assert stages_in(project)(entry) == "current"
+
+
+def test_an_entry_from_another_repo_is_current_once_its_file_is_on_main(
+    project: Project,
+) -> None:
+    project = replace(project, decisions_folder=project.code_root / ".decreta" / "decisions")
+    entry = an_entry(repo="frontend", branch="feature/x")
+    file = project.decisions_folder / f"{entry.id}.md"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("---\n---\n", encoding="utf-8")
+    before = stages_in(project)(entry)
+    git(project.code_root, "add", "-f", str(file))
+    git(project.code_root, "commit", "-qm", "Merge the decision")
+    git(project.code_root, "push", "-q", "origin", "main")
+
+    assert (before, stages_in(project)(entry)) == ("proposed", "current")
 
 
 def test_a_path_with_glob_characters_matches_itself() -> None:

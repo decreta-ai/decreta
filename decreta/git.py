@@ -98,6 +98,19 @@ def main_ref(root: Path, main_branch: str) -> str:
     return remote_main if has_ref(root, remote_main) else f"refs/heads/{main_branch}"
 
 
+def file_names_on_main(root: Path, folder: Path, main_branch: str) -> set[str]:
+    """The names of the files in `folder` as main holds it, empty when main or the folder
+    is missing there."""
+    try:
+        relative = folder.resolve().relative_to(root.resolve())
+    except ValueError:
+        return set()
+    listed = run_git(
+        root, "ls-tree", "-r", "--name-only", main_ref(root, main_branch), "--", str(relative)
+    )
+    return {Path(line).name for line in (listed or "").splitlines() if line}
+
+
 def code_state(root: Path, branch: str, base: str | None, main_branch: str) -> CodeState:
     main = main_ref(root, main_branch)
     tips = [
