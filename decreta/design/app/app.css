@@ -360,12 +360,14 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
   #root { height: auto; min-height: 100%; }
   header.top { display: flex; flex-wrap: wrap; gap: 10px 12px; padding: 14px 12px 12px; }
   .top-start, .top-end { display: contents; }
-  .breadcrumb { overflow: hidden; }
-  /* Only the project fits beside the logo on a phone; the organisation is on Settings. */
-  .breadcrumb .crumb:first-child:not(:last-child) { display: none; }
+  /* The breadcrumb gets a row of its own under the logo, so a long name has the width. */
+  .breadcrumb { overflow: hidden; order: 4; flex: 1 0 100%; min-width: 0; }
+  .breadcrumb .crumb:first-child::before { content: none; }
+  .breadcrumb .crumb:first-child { margin-left: 0; }
+  .crumb { flex: 0 1 auto; min-width: 0; }
   .crumb select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
-  .breadcrumb { flex: 1; }
   .crumb::before { margin: 0 8px; }
+  header.top .logo { margin-right: auto; }
   .navigation { order: 5; width: 100%; margin-left: 0; justify-content: space-between; }
   .navigation a { padding: 9px 8px; font-size: 11px; }
   .live { order: 7; }
