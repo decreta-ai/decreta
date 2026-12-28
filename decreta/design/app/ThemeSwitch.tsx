@@ -7,7 +7,7 @@ export function ThemeSwitch() {
   const next = theme === "dark" ? "light" : "dark";
   return (
     <button
-      className="theme-switch"
+      className="icon-button theme-switch"
       type="button"
       aria-label={`Switch to ${next} mode`}
       title={`Switch to ${next} mode`}

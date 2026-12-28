@@ -100,7 +100,7 @@ function RecentDecisions({ map, search, roleShown, onOpen, isOpen }: RecentProps
             <option key={key} value={key}>{SORT_NAMES[key]}</option>
           ))}
         </select>
-        <button type="button" aria-label="Reverse the order" onClick={() => setIsNewestFirst(!isNewestFirst)}>
+        <button className="quiet-button" type="button" aria-label="Reverse the order" onClick={() => setIsNewestFirst(!isNewestFirst)}>
           {isNewestFirst ? "Newest first ↓" : "Oldest first ↑"}
         </button>
       </div>
