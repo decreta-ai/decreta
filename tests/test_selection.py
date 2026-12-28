@@ -30,7 +30,7 @@ def test_a_private_entry_is_never_shown_to_someone_else_even_when_current() -> N
 
 
 def test_a_team_entry_is_not_shown_outside_the_team_even_when_current() -> None:
-    team_entry = an_entry(visibility="team", team="payments")
+    team_entry = an_entry(visibility="team", teams=("payments",))
 
     assert not is_shown_to(CAROL, team_entry, "proposed")
     assert is_shown_to(BOB, team_entry, "proposed")

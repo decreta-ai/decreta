@@ -6,7 +6,7 @@ from tests.helpers import an_entry
 
 A_FULL_ENTRY = an_entry(
     visibility="team",
-    team="payments",
+    teams=("payments",),
     contributors=("bob@example.com", "session:abc123"),
     sources=("https://github.com/acme/shop/pull/12", "Slack: 'yes, ship it: today'"),
     paths=("src/payments/", "src/a,b.py"),
@@ -36,7 +36,7 @@ def test_list_items_keep_their_commas_and_colons() -> None:
 def test_empty_optional_fields_come_back_empty() -> None:
     read_back = entry_from_text(entry_as_text(an_entry()))
 
-    assert read_back.team is None
+    assert read_back.teams == ()
     assert read_back.branch is None
     assert read_back.contributors == ()
 
@@ -162,3 +162,18 @@ def test_an_older_architecture_entry_at_the_tag_limit_gains_no_tag() -> None:
     text = entry_as_text(an_entry(tags=full)).replace("type: decision", "type: architecture")
 
     assert entry_from_text(text).tags == full
+
+
+def test_several_teams_are_written_so_an_older_decreta_reads_the_first() -> None:
+    entry = an_entry(visibility="team", teams=("payments", "search", "données"))
+    text = entry_as_text(entry)
+    assert '\nteam: payments\nother_teams: ["search", "données"]\n' in text
+    assert entry_from_text(text) == entry
+    assert "other_teams" not in entry_as_text(an_entry(visibility="team", teams=("payments",)))
+
+
+@pytest.mark.parametrize("others", ["search", "[7]", '{"search": 1}', "[" * 100_000])
+def test_other_teams_that_are_not_a_list_of_names_are_refused(others: str) -> None:
+    text = entry_as_text(an_entry(visibility="team", teams=("payments", "search")))
+    with pytest.raises(EntryFileError):
+        entry_from_text(text.replace('["search"]', others))

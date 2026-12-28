@@ -98,18 +98,18 @@ header.top { display: flex; align-items: center; gap: 12px 20px; padding: 18px 2
    a page never styles its own: it only says where they go. */
 
 /* Text fields and dropdowns; .dropdown is a button that opens a list of our own. */
-.search, .field input, textarea, select, .dropdown {
+.search, .field input, textarea, .dropdown {
   height: var(--control); width: 100%; min-width: 0; background: var(--bg); color: var(--text);
   border: 1px solid var(--line-strong); border-radius: 0; padding: 0 12px; font: 400 14px/1.5 var(--body); }
 .search::placeholder, .field input::placeholder { color: var(--muted); opacity: 1; }
 textarea { height: auto; min-height: 72px; resize: vertical; padding: 10px 12px; }
-select, .dropdown { appearance: none; background: var(--arrow), var(--bg); padding-right: 28px; text-align: left;
+.dropdown { background: var(--arrow), var(--bg); padding-right: 28px; text-align: left;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-select { width: auto; max-width: 100%; }
-.field select { width: 100%; }
 /* The breadcrumb has little room and hides what does not fit, a focus ring outside the box too. */
-.crumb select { max-width: 180px; }
-.crumb select:focus-visible { outline-offset: -2px; }
+.crumb .select { min-width: 0; max-width: 180px; }
+.crumb .dropdown:focus-visible { outline-offset: -2px; }
+.breadcrumb:has([aria-expanded="true"]), .crumb:has([aria-expanded="true"]) { overflow: visible; }
+.crumb .select-options { right: auto; min-width: 100%; white-space: nowrap; }
 
 /* One of several, or any number of them, and the drop-down that holds the second kind. */
 .choice { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 20px;
@@ -122,15 +122,22 @@ select { width: auto; max-width: 100%; }
   background: var(--bg); }
 .choice input[type="checkbox"]:checked::before { content: ""; width: 5px; height: 9px; margin-top: -2px;
   border: solid var(--bg); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.multi-select { position: relative; }
+.select { position: relative; }
 .none-chosen { color: var(--muted); }
-.multi-select-options { position: absolute; z-index: 2; left: 0; right: 0; top: calc(100% + 4px);
+.select-options { position: absolute; z-index: 2; left: 0; right: 0; top: calc(100% + 4px);
   max-height: 260px; overflow-y: auto; padding: 6px 0; background: var(--panel-bg);
   border: 1px solid var(--line-strong); }
-.multi-select-options .choice { padding: 8px 12px; color: var(--text); font-family: var(--body); }
-.multi-select-options .choice span { min-width: 0; overflow-wrap: anywhere; }
-.multi-select-options .choice:hover { background: var(--surface); }
-.multi-select-options .hint { padding: 6px 12px; }
+.select-options .choice { padding: 8px 12px; color: var(--text); font-family: var(--body); }
+.select-options .choice span { min-width: 0; overflow-wrap: anywhere; }
+.select-options .choice:hover { background: var(--surface); }
+.select-options .hint { padding: 6px 12px; }
+.select-options button.choice { width: 100%; background: none; border: none; text-align: left; }
+.select-options button.choice:focus-visible { outline-offset: -2px; }
+.select-options [aria-selected="true"] { font-weight: 500; }
+.select-options [aria-selected="true"]::after { content: ""; flex: none; width: 5px; height: 9px; margin: 4px 4px 0 auto;
+  border: solid var(--text); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.select-options > .search { border-width: 0 0 1px; margin: -6px 0 6px; }
+.select-options > .search:focus-visible { outline-offset: -2px; }
 
 /* Buttons: Ink for the main action, an outline for the rest. */
 .post, .quiet-button, .message .button {
@@ -173,8 +180,8 @@ select { width: auto; max-width: 100%; }
 .options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 8px; padding: 16px;
   background: var(--surface); border: 1px solid var(--line); }
 /* The state and the person share a line; the rest have one each. */
-.options > :has(.sort-bar) { grid-column: 1 / -1; }
-.options select { width: 100%; }
+.options > .link-button, .options > :has(.sort-bar) { grid-column: 1 / -1; }
+.options > .link-button { justify-self: start; }
 .options-button { position: relative; }
 /* A dot while a filter is leaving something out, even with the choices closed. */
 .is-filtering::after { content: ""; position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%;
@@ -226,8 +233,12 @@ select { width: auto; max-width: 100%; }
 /* It wraps before it would run under the controls. */
 .map-key { position: absolute; left: 24px; right: 248px; bottom: 24px; display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding: 0;
   list-style: none; font-size: 13px; line-height: var(--control); pointer-events: none; }
-.map-key li { display: flex; align-items: center; gap: 8px; }
-.map-key li::before { content: ""; width: 12px; height: 12px; border: 1px solid var(--text); border-radius: 50%;
+.map-key button { display: flex; align-items: center; gap: 8px; height: var(--control); padding: 0; background: none; border: none;
+  cursor: pointer; pointer-events: auto; }
+.map-key button:hover, .map-key [aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; }
+.map-key [aria-pressed="true"] { font-weight: 500; }
+.map-key:has([aria-pressed="true"]) [aria-pressed="false"]:not(:hover) { opacity: 0.5; }
+.map-key button::before { content: ""; width: 12px; height: 12px; border: 1px solid var(--text); border-radius: 50%;
   background: var(--state); }
 /* The background behind them, as the map or the list runs underneath. The switch keeps its place
    whether the map is shown or not, so the controls leave it room. */
@@ -263,9 +274,11 @@ select { width: auto; max-width: 100%; }
   text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .label-outline { fill: none; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
 .link { stroke: var(--line-strong); stroke-linecap: round; }
-.concept, .link { transition: opacity 120ms; }
-.dim { opacity: 0.15; }
-.focusing .concept:not(.near) { opacity: 0.25; }
+/* A faded topic keeps its ground, so the lines behind it never show through. */
+.concept-ground { fill: var(--bg); }
+.concept > *, .link { transition: opacity 120ms; }
+.link.dim, .concept.dim > :not(.concept-ground) { opacity: 0.15; }
+.focusing .concept:not(.near) > :not(.concept-ground) { opacity: 0.25; }
 .focusing .link:not(.near) { opacity: 0.08; }
 
 .code-box { margin: 0 0 10px; padding: 14px 18px; background: var(--surface); border: 1px solid var(--line);
@@ -300,7 +313,7 @@ select { width: auto; max-width: 100%; }
 .comment-text { margin: 0; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .comment-actions, .answer-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .in-fold { margin-top: 0; }
-.in-fold select, .in-fold .search { flex: 1 1 140px; }
+.in-fold .select, .in-fold > .search { flex: 1 1 140px; }
 .error { margin-right: auto; color: var(--text); font-weight: 600; font-size: 13px; }
 .clash { border: 1px solid var(--line-strong); padding: 12px 14px; }
 .clash::before { content: "May overlap"; display: block; font-weight: 500; margin-bottom: 4px; }
@@ -332,7 +345,7 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
 @media (max-width: 760px) {
   body { overflow: auto; height: auto; }
   /* Any smaller, and an iPhone zooms in on focus. */
-  .search, .field input, textarea, select, .dropdown { font-size: 16px; }
+  .search, .field input, textarea, .dropdown { font-size: 16px; }
   .logo svg { height: 20px; }
   #root { height: auto; min-height: 100%; }
   header.top { flex-wrap: wrap; padding: 14px 16px 6px; }

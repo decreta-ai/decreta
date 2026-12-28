@@ -9,7 +9,7 @@ import { NO_FILTER, passes } from "./filter";
 import { choose, usePreferences } from "../preferences";
 import { matchesConcept, type Search } from "./matching";
 import { SideColumn } from "./SideColumn";
-import { statesOn } from "./state";
+import { MapKey, statesOn } from "./state";
 
 export type MapViewProps = {
   map: TeamMap;
@@ -100,7 +100,23 @@ export function MapView(props: MapViewProps) {
         onBack={() => (decision ? setTrail(trail.slice(0, -1)) : setTopicId(null))}
       />
       <section className={hasNoMap ? "stage is-hidden" : "stage"}>
-        <ConceptMap ref={controls} concepts={map.concepts} links={map.links} stateOf={stateOf} selectedId={selectedId} matchingIds={matchingIds} onSelect={openTopic} />
+        <ConceptMap
+          ref={controls}
+          concepts={map.concepts}
+          links={map.links}
+          stateOf={stateOf}
+          selectedId={selectedId}
+          matchingIds={matchingIds}
+          onSelect={openTopic}
+          mapKey={(
+            <MapKey
+              concepts={map.concepts}
+              stateOf={stateOf}
+              chosen={filter.states}
+              onChoose={(states) => setFilter({ ...filter, states })}
+            />
+          )}
+        />
         {!map.concepts.length && <div className="empty"><p>{empty}</p></div>}
       </section>
       {map.concepts.length > 0 && !isNarrow && (

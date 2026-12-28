@@ -50,6 +50,7 @@ export function FilterChoices({ all, stateOf, filter, onFilter }: FilterChoicesP
           onChoose={(chosen) => onFilter({ ...filter, authors: chosen })}
         />
       </Option>
+      {isFiltering(filter) && <button className="link-button" type="button" onClick={() => onFilter(NO_FILTER)}>Clear filters</button>}
     </>
   );
 }

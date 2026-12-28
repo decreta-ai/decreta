@@ -5,7 +5,7 @@ import { plural } from "../people";
 import type { Concept, Link } from "../map-types";
 import { linksTouching, reasonsText } from "./concepts";
 import { emptySimulation, placeConcepts, radiusOf, reheat, settle, SETTLED_ALPHA, tick, type Node } from "./layout";
-import { MapKey, stateName, stateOfTopic, type StateOf } from "./state";
+import { stateName, stateOfTopic, type StateOf } from "./state";
 import { betweenViews, fittedView, isInView, transformOf, viewCentredOn, zoomedView, type View } from "./view";
 
 // Moves the map only when the topic is out of view.
@@ -18,6 +18,8 @@ type ConceptMapProps = {
   selectedId: string | null;
   matchingIds: Set<string>;
   onSelect: (conceptId: string | null) => void;
+  // The key to its colours, which lies over it.
+  mapKey: ReactNode;
   ref: Ref<MapControls>;
 };
 
@@ -38,7 +40,7 @@ function nearIds(focusId: string | null, links: Link[]): Set<string> {
   return new Set([focusId, ...linksTouching(focusId, links).flatMap((link) => [link.from, link.to])]);
 }
 
-export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, onSelect, ref }: ConceptMapProps) {
+export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, onSelect, mapKey, ref }: ConceptMapProps) {
   const svg = useRef<SVGSVGElement>(null);
   const viewport = useRef<SVGGElement>(null);
   const simulation = useRef(emptySimulation());
@@ -232,7 +234,10 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
                 if (line) linkElements.current.set(keyOf(link), line);
                 return () => { linkElements.current.delete(keyOf(link)); };
               }}
-              className={link.from === focusId || link.to === focusId ? "link near" : "link"}
+              className={[
+                "link", (link.from === focusId || link.to === focusId) && "near",
+                !(matchingIds.has(link.from) && matchingIds.has(link.to)) && "dim",
+              ].filter(Boolean).join(" ")}
               strokeWidth={Math.min(1 + link.weight * 0.5, 4)}
             >
               <title>{`${nameOf.get(link.from)} and ${nameOf.get(link.to)}: ${reasonsText(link)}`}</title>
@@ -271,6 +276,7 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
                 onPointerEnter={() => setHoveredId(concept.id)}
                 onPointerLeave={() => setHoveredId(null)}
               >
+                <circle className="concept-ground" r={radius} />
                 <circle className="concept-circle" r={radius} />
                 {hasDecree && state !== "locked" && <circle className="decree-dot" cx={radius * Math.SQRT1_2} cy={-radius * Math.SQRT1_2} r={5} />}
                 <text className="concept-count">{concept.decisions.length}</text>
@@ -280,7 +286,7 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
           })}
         </g>
       </svg>
-      {concepts.length > 0 && <MapKey concepts={concepts} stateOf={stateOf} />}
+      {concepts.length > 0 && mapKey}
       {concepts.length > 0 && (
         <div className="map-controls">
           <MapButton label="Zoom in" onClick={() => zoomBy(BUTTON_ZOOM)}>+</MapButton>

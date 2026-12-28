@@ -48,12 +48,25 @@ export function StateTag({ decision, stateOf }: { decision: Decision; stateOf: S
   return <span className={`chip state is-${state}`}>{STATE_NAMES[state]}</span>;
 }
 
-export function MapKey({ concepts, stateOf }: { concepts: Concept[]; stateOf: StateOf }) {
+type MapKeyProps = { concepts: Concept[]; stateOf: StateOf; chosen: State[]; onChoose: (chosen: State[]) => void };
+
+/** What the colours mean; pressing one keeps only the decisions in that state, or stops doing so. */
+export function MapKey({ concepts, stateOf, chosen, onChoose }: MapKeyProps) {
   const shown = new Set(concepts.map((concept) => stateOfTopic(concept, stateOf)));
   return (
     <ul className="map-key" aria-label="What the colours mean">
-      {STATES.filter((state) => shown.has(state)).map((state) => (
-        <li key={state} className={`is-${state}`}>{STATE_NAMES[state]}</li>
+      {STATES.filter((state) => shown.has(state) || chosen.includes(state)).map((state) => (
+        <li key={state}>
+          <button
+            className={`is-${state}`}
+            type="button"
+            aria-pressed={chosen.includes(state)}
+            title={chosen.includes(state) ? "Show the other states too" : `Show only: ${STATE_NAMES[state]}`}
+            onClick={() => onChoose(chosen.includes(state) ? chosen.filter((each) => each !== state) : [...chosen, state])}
+          >
+            {STATE_NAMES[state]}
+          </button>
+        </li>
       ))}
     </ul>
   );

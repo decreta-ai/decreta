@@ -105,7 +105,7 @@ def test_entries_can_be_kept_in_sets() -> None:
 
 
 def test_a_team_entry_without_a_team_is_not_valid() -> None:
-    entry = an_entry(visibility="team", team=None)
+    entry = an_entry(visibility="team", teams=())
 
     assert problems_with(entry) == ["a team entry needs a team"]
     with pytest.raises(InvalidEntryError):
@@ -143,7 +143,7 @@ def test_dates_without_a_timezone_are_not_valid() -> None:
         {"title": "  padded  "},
         {"title": ""},
         {"author": ""},
-        {"team": "pay\nments"},
+        {"teams": ("pay\nments",)},
         {"sources": ("slack message\nvisibility: company",)},
         {"paths": ("",)},
         {"tags": ("two\nlines",)},

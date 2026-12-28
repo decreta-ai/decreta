@@ -15,6 +15,7 @@ The header is deliberately simpler than YAML, so it can be read without a librar
 one `name: value` per line, and lists written one `  - item` per line under their name.
 """
 
+import json
 from dataclasses import fields
 from datetime import datetime
 from typing import cast
@@ -51,6 +52,8 @@ def header_field_names() -> list[str]:
 
 def lines_for(entry: Entry, name: str) -> list[str]:
     value = getattr(entry, name)
+    if name == "teams":
+        return lines_for_teams(entry.teams)
     if name in LIST_FIELDS:
         return [f"{name}:", *(f"{LIST_ITEM_PREFIX}{item}" for item in value)]
     if value is None:
@@ -60,6 +63,16 @@ def lines_for(entry: Entry, name: str) -> list[str]:
     if isinstance(value, bool):
         return [f"{name}: {'yes' if value else 'no'}"]
     return [f"{name}: {value}"]
+
+
+def lines_for_teams(teams: tuple[str, ...]) -> list[str]:
+    """`team` holds the first, as it did when an entry could only have one. The rest of a longer
+    list is on a line of its own, which an older Decreta passes over: to it, the entry is for
+    that first team alone, never for more people."""
+    lines = [f"team: {teams[0]}" if teams else "team:"]
+    if len(teams) > 1:
+        lines.append(f"other_teams: {json.dumps(teams[1:], ensure_ascii=False)}")
+    return lines
 
 
 def split_header_from_body(text: str) -> tuple[list[str], str]:
@@ -131,7 +144,7 @@ def entry_from_header(header: Header, body: str) -> Entry:
         author=required_text(header, "author"),
         decided_at=date_from(required_text(header, "decided_at"), "decided_at"),
         updated_at=date_from(required_text(header, "updated_at"), "updated_at"),
-        team=optional_text(header, "team"),
+        teams=teams_from(header),
         contributors=list_from(header, "contributors"),
         sources=list_from(header, "sources"),
         paths=list_from(header, "paths"),
@@ -172,6 +185,19 @@ def list_from(header: Header, name: str) -> tuple[str, ...]:
     if isinstance(value, str):
         raise EntryFileError(f"{name!r} should be a list")
     return tuple(value)
+
+
+def teams_from(header: Header) -> tuple[str, ...]:
+    first, others = optional_text(header, "team"), optional_text(header, "other_teams")
+    if not others:
+        return (first,) if first else ()
+    try:
+        names = json.loads(others)
+    except (ValueError, RecursionError):
+        names = None
+    if not first or not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise EntryFileError(f"other_teams should follow team, as a JSON list: {others!r}")
+    return tuple(dict.fromkeys([first, *names]))
 
 
 def tags_missing_from(tags: tuple[str, ...], wanted: tuple[str, ...]) -> tuple[str, ...]:

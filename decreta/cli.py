@@ -77,7 +77,9 @@ def parser() -> argparse.ArgumentParser:
     record.add_argument("--title", required=True)
     record.add_argument("--body", required=True, help="what was decided and why")
     record.add_argument("--visibility", choices=VISIBILITIES, default="company")
-    record.add_argument("--team", help="needed for team entries")
+    record.add_argument(
+        "--team", action="append", default=[], help="who sees a team entry; repeat it for several"
+    )
     record.add_argument("--path", action="append", default=[], help="a file or folder it is about")
     record.add_argument("--source", action="append", default=[], help="a PR, ticket or link")
     record.add_argument(
@@ -209,7 +211,7 @@ def run_record(options: argparse.Namespace) -> None:
         options.body,
         options.visibility,
         current_reader(project).email,
-        team=options.team or only_team_of_reader(project, options.visibility),
+        teams=tuple(options.team) or only_team_of_reader(project, options.visibility),
         sources=tuple(options.source),
         paths=tuple(path_in_repo(project, Path.cwd() / path) for path in options.path),
         tags=tuple(options.tag),
@@ -489,13 +491,13 @@ def branch_to_record_on(project: Project) -> str | None:
     return branch
 
 
-def only_team_of_reader(project: Project, visibility: str) -> str | None:
+def only_team_of_reader(project: Project, visibility: str) -> tuple[str, ...]:
     if visibility != "team":
-        return None
+        return ()
     teams = current_reader(project).teams
     if len(teams) != 1:
         raise CommandError("Say which team with --team, or use --visibility company")
-    return teams[0]
+    return teams
 
 
 def save(project: Project, entry: Entry) -> None:

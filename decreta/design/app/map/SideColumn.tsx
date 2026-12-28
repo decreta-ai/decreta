@@ -7,7 +7,7 @@ import { choose, usePreferences } from "../preferences";
 import { isUnfiled } from "./concepts";
 import { DecisionView, type DecisionExtras } from "./DecisionView";
 import { FactsLine } from "./FactsLine";
-import { FilterChoices, Option, OptionsButton, isFiltering, type Filter } from "./filter";
+import { FilterChoices, Option, OptionsButton, isFiltering, NO_FILTER, type Filter } from "./filter";
 import { matchesDecision, matchesName, type Search } from "./matching";
 import { SortBar, sorted, type Sort } from "./sort";
 import { countsByState, stateOfTopic, type StateOf } from "./state";
@@ -45,9 +45,9 @@ export function SideColumn(props: SideColumnProps) {
   const { map, topic, decision, isFromDecision, hasNoMap, stateOf, extras, onOpen, onBack } = props;
   const [isShowingAll, setIsShowingAll] = useState(false);
   const [isChoosing, setIsChoosing] = useState(false);
-  const [sort, setSort] = useState<Sort>({ by: "updated", isNewestFirst: true });
-  const options = { sort, onSort: setSort, isChoosing, onToggleChoosing: () => setIsChoosing(!isChoosing) };
-  const listsTopics = !usePreferences().lists_all && hasNoMap;
+  const preferences = usePreferences();
+  const options = { sort: preferences, isChoosing, onToggleChoosing: () => setIsChoosing(!isChoosing) };
+  const listsTopics = !preferences.lists_all && hasNoMap;
   const { column, rememberScroll } = useColumnFor(decision?.id ?? topic?.id ?? null);
   return (
     <aside className="side" ref={column} tabIndex={-1} aria-label="Decisions" onScroll={rememberScroll}>
@@ -98,11 +98,11 @@ function useColumnFor(openId: string | null) {
   return { column, rememberScroll };
 }
 
-type OptionProps = { sort: Sort; onSort: (sort: Sort) => void; isChoosing: boolean; onToggleChoosing: () => void };
+type OptionProps = { sort: Sort; isChoosing: boolean; onToggleChoosing: () => void };
 type AllDecisionsProps = SideColumnProps & OptionProps & { listsTopics: boolean; isShowingAll: boolean; onToggleAll: () => void };
 
 function AllDecisions(props: AllDecisionsProps) {
-  const { map, kept, filter, onFilter, isChoosing, onToggleChoosing, search, shownAnswers, freshIds, stateOf, top, footer, onOpen, onOpenTopic, sort, onSort, hasNoMap, listsTopics, isShowingAll, onToggleAll } = props;
+  const { map, kept, filter, onFilter, isChoosing, onToggleChoosing, search, shownAnswers, freshIds, stateOf, top, footer, onOpen, onOpenTopic, sort, hasNoMap, listsTopics, isShowingAll, onToggleAll } = props;
   const everything = decisionsIn(map.concepts);
   const all = sorted(decisionsIn(kept), sort);
   const rows = { freshIds, stateOf, sort, onOpen };
@@ -116,12 +116,12 @@ function AllDecisions(props: AllDecisionsProps) {
         <div className="options">
           {hasNoMap && !search.query && <ListChoice listsTopics={listsTopics} />}
           <FilterChoices all={everything} stateOf={stateOf} filter={filter} onFilter={onFilter} />
-          {(search.query || !listsTopics) && <SortBar sort={sort} onSort={onSort} />}
+          {(search.query || !listsTopics) && <SortBar sort={sort} />}
         </div>
       )}
       {search.query
         ? <Found all={all} topics={hasNoMap ? kept : []} search={search} answers={shownAnswers} onOpenTopic={onOpenTopic} {...rows} />
-        : !all.length && everything.length ? <NothingKept />
+        : !all.length && everything.length ? <NothingKept onClear={isChoosing ? undefined : () => onFilter(NO_FILTER)} />
         : (
           <>
             <DecisionList label="Waiting for your review" decisions={all.filter((decision) => stateOf(decision) === "waiting")} {...rows} />
@@ -135,8 +135,13 @@ function AllDecisions(props: AllDecisionsProps) {
   );
 }
 
-function NothingKept() {
-  return <p className="hint">No decision fits these choices.</p>;
+// While the choices are open, they have the button themselves.
+function NothingKept({ onClear }: { onClear?: () => void }) {
+  return (
+    <p className="hint">
+      No decision fits these choices. {onClear && <button className="link-button" type="button" onClick={onClear}>Clear filters</button>}
+    </p>
+  );
 }
 
 function ListChoice({ listsTopics }: { listsTopics: boolean }) {
@@ -219,7 +224,7 @@ function Found({ all, topics, search, answers, onOpenTopic, ...rows }: FoundProp
   );
 }
 
-function TopicView({ map, topic, kept, filter, onFilter, freshIds, stateOf, sort, onSort, isChoosing, onToggleChoosing, onOpen }: SideColumnProps & OptionProps & { topic: Concept }) {
+function TopicView({ map, topic, kept, filter, onFilter, freshIds, stateOf, sort, isChoosing, onToggleChoosing, onOpen }: SideColumnProps & OptionProps & { topic: Concept }) {
   const all = sorted(kept.find((concept) => concept.id === topic.id)?.decisions ?? [], sort);
   const waiting = all.filter((decision) => stateOf(decision) === "waiting");
   const decisions = all.filter((decision) => !waiting.includes(decision));
@@ -238,10 +243,10 @@ function TopicView({ map, topic, kept, filter, onFilter, freshIds, stateOf, sort
       {isChoosing && hasOptions && (
         <div className="options">
           <FilterChoices all={decisionsIn(map.concepts)} stateOf={stateOf} filter={filter} onFilter={onFilter} />
-          <SortBar sort={sort} onSort={onSort} />
+          <SortBar sort={sort} />
         </div>
       )}
-      {!all.length && <NothingKept />}
+      {!all.length && <NothingKept onClear={isChoosing ? undefined : () => onFilter(NO_FILTER)} />}
       <DecisionList label="Waiting for your review" decisions={waiting} {...rows} />
       {isUnfiled(topic.id) ? (
         <>
@@ -265,7 +270,7 @@ function DecisionList({ label, decisions, freshIds, stateOf, sort, onOpen }: Dec
           <li key={decision.id} className={freshIds.has(decision.id) ? "fresh" : undefined}>
             <button type="button" onClick={() => onOpen(decision.id)}>
               <span className="decision-title">{decision.title}</span>
-              <FactsLine decision={decision} stateOf={stateOf} date={decision[sort.by]} />
+              <FactsLine decision={decision} stateOf={stateOf} date={decision[sort.sort_by]} />
             </button>
           </li>
         ))}

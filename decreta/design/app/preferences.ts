@@ -2,10 +2,16 @@
 // way at once; Decreta Cloud also saves it with their account, for their other browsers.
 import { useSyncExternalStore } from "react";
 
-export type Preferences = { theme: "light" | "dark"; hides_map: boolean; lists_all: boolean };
+export type Preferences = {
+  theme: "light" | "dark";
+  hides_map: boolean;
+  lists_all: boolean;
+  sort_by: "updated" | "created";
+  newest_first: boolean;
+};
 
 const KEY = "decreta-preferences";
-const DEFAULTS: Preferences = { theme: "light", hides_map: false, lists_all: false };
+const DEFAULTS: Preferences = { theme: "light", hides_map: false, lists_all: false, sort_by: "updated", newest_first: true };
 
 const listeners = new Set<() => void>();
 let current = { ...DEFAULTS, ...savedHere() };

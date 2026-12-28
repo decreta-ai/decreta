@@ -74,7 +74,7 @@ def test_finding_an_entry_whose_file_is_broken_raises_a_clear_error(tmp_path: Pa
 
 def test_an_invalid_entry_is_never_saved(tmp_path: Path) -> None:
     with pytest.raises(InvalidEntryError):
-        save_entry(tmp_path, an_entry(visibility="team", team=None))
+        save_entry(tmp_path, an_entry(visibility="team", teams=()))
 
     assert list(tmp_path.iterdir()) == []
 
