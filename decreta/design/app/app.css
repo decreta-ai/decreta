@@ -216,10 +216,6 @@ header.top .post { padding: 13px 24px; font-size: 15px; }
 
 .stage { position: relative; min-width: 0; min-height: 0; }
 .canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-.construction { pointer-events: none; overflow: hidden; }
-.construction line, .construction circle { fill: none; stroke: var(--line); stroke-width: 1;
-  vector-effect: non-scaling-stroke; }
-.construction .construction-dot { fill: var(--clay); stroke: none; }
 .empty { position: absolute; inset: 0; display: flex; align-items: center;
   justify-content: center; color: var(--muted); font-size: 16px; text-align: center;
   padding: 24px; line-height: 1.5; pointer-events: none; }

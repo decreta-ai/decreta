@@ -175,7 +175,6 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
       onPointerDown={(event) => startPress(event, null)}
       onClick={() => { if (!wasDrag.current && selectedId) onSelect(null); }}
     >
-      <ConstructionLines />
       <g ref={viewport}>
         {links.map((link) => (
           <line
@@ -237,19 +236,5 @@ function Label({ className, y, text }: { className: string; y: number; text: str
       <text className={`${className} label-outline`} y={y} aria-hidden="true">{text}</text>
       <text className={className} y={y}>{text}</text>
     </>
-  );
-}
-
-// The brand's fine-line pattern behind the map: it stays put while the map pans, and its
-// single Clay dot sits where the lines meet.
-function ConstructionLines() {
-  return (
-    <svg className="construction" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <line x1="0" y1="560" x2="1000" y2="560" />
-      <line x1="700" y1="0" x2="700" y2="1000" />
-      <line x1="260" y1="1000" x2="1000" y2="260" />
-      <circle cx="700" cy="560" r="300" />
-      <circle className="construction-dot" cx="700" cy="560" r="4" />
-    </svg>
   );
 }
