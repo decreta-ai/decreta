@@ -112,19 +112,23 @@ header.top { display: grid;
 .me form { margin: 0; }
 .loading { color: var(--muted); font-size: 14px; text-align: center; margin: 48px 16px; }
 
-/* The controls. There is one of each kind and every one is --control tall, so a page never
-   styles its own: it only says where they go. */
+/* The controls. There is one of each kind, and all but links and long text are --control tall, so
+   a page never styles its own: it only says where they go. */
 
-/* Text fields and dropdowns. */
-.search, .field input, textarea, select {
+/* Text fields and dropdowns; .dropdown is a button that opens a list of our own. */
+.search, .field input, textarea, select, .dropdown {
   height: var(--control); width: 100%; min-width: 0; background: var(--bg); color: var(--text);
   border: 1px solid var(--line-strong); border-radius: 0; padding: 0 12px; font: 400 14px/1.5 var(--body);
   letter-spacing: 0; text-transform: none; }
 .search::placeholder, .field input::placeholder { color: var(--muted); opacity: 1; }
 textarea { height: auto; min-height: 72px; resize: vertical; padding: 10px 12px; }
-select { appearance: none; width: auto; max-width: 100%; background: var(--arrow), var(--bg); padding-right: 28px;
-  text-overflow: ellipsis; cursor: pointer; }
+select, .dropdown { appearance: none; background: var(--arrow), var(--bg); padding-right: 28px; text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+select { width: auto; max-width: 100%; }
 .field select { width: 100%; }
+/* The breadcrumb has little room and hides what does not fit, a focus ring outside the box too. */
+.crumb select { max-width: 180px; }
+.crumb select:focus-visible { outline-offset: -2px; }
 
 /* Buttons: Ink for the main action, an outline for the rest. */
 .post, .quiet-button, .message .button {
@@ -191,14 +195,6 @@ select { appearance: none; width: auto; max-width: 100%; background: var(--arrow
 .people li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .counts { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .person-work { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.people li, .decision, .recent li { transition: opacity 120ms; }
-.other-role { opacity: 0.4; }
-.role-filter { display: flex; border: 1px solid var(--side-line); border-radius: 0; padding: 3px; }
-.role-filter button { flex: 1; background: none; border: none; padding: 7px 6px; border-radius: 0;
-  font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--side-muted); cursor: pointer; }
-.role-filter button:hover { color: var(--side-text); }
-.role-filter button[aria-pressed="true"] { background: var(--solid-bg); color: var(--solid-text); }
 .answers { list-style: none; margin: 0; padding: 0 4px; display: flex; flex-direction: column; gap: 8px; }
 .side-footer { margin-top: auto; padding: 16px 4px 0; display: flex; align-items: center;
   justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -353,7 +349,7 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
 @media (max-width: 760px) {
   body { overflow: auto; height: auto; }
   /* Any smaller, and an iPhone zooms in on focus. */
-  .search, .field input, textarea, select { font-size: 16px; }
+  .search, .field input, textarea, select, .dropdown { font-size: 16px; }
   .logo svg { height: 20px; }
   #root { height: auto; min-height: 100%; }
   header.top { display: flex; flex-wrap: wrap; gap: 10px 12px; padding: 14px 12px 12px; }
@@ -363,7 +359,7 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
   .breadcrumb .crumb:first-child::before { content: none; }
   .breadcrumb .crumb:first-child { margin-left: 0; }
   .crumb { flex: 0 1 auto; min-width: 0; }
-  .crumb select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+  .crumb select { max-width: 100%; }
   .crumb::before { margin: 0 8px; }
   header.top .logo { margin-right: auto; }
   .navigation { order: 5; width: 100%; margin-left: 0; justify-content: space-between; }
