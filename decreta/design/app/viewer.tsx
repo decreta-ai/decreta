@@ -7,8 +7,10 @@ import { Logo } from "./Logo";
 import type { TeamMap } from "./map-types";
 import { MapView } from "./map/MapView";
 import type { Search } from "./map/matching";
-import { applySavedTheme } from "./theme";
+import { applyPreferences } from "./preferences";
 import { ThemeSwitch } from "./ThemeSwitch";
+
+const CLOUD = "https://decreta.ai/cloud";
 
 export type Snapshot = { project: string; written: string; map: TeamMap };
 
@@ -24,8 +26,8 @@ function Viewer({ snapshot }: { snapshot: Snapshot }) {
             <span className="crumb">{snapshot.project}</span>
           </div>
         </div>
-        <div />
         <div className="top-end">
+          <a className="post" href={CLOUD} target="_blank" rel="noreferrer" title="Share these decisions live with your team, on Decreta Cloud">Upgrade</a>
           <ThemeSwitch />
         </div>
       </header>
@@ -52,7 +54,7 @@ function Viewer({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
-applySavedTheme();
+applyPreferences();
 const data = document.getElementById("decreta-data")?.textContent ?? "null";
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

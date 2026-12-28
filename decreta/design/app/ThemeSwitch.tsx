@@ -1,20 +1,21 @@
-import { useState } from "react";
-import { currentTheme, setTheme } from "./theme";
+import { choose, usePreferences } from "./preferences";
 
-// A circle, half filled; the choice is kept in this browser only.
-export function ThemeSwitch() {
-  const [theme, setShown] = useState(currentTheme);
+export function useThemeSwitch() {
+  const { theme } = usePreferences();
   const next = theme === "dark" ? "light" : "dark";
+  return { next, switchTheme: () => choose({ theme: next }) };
+}
+
+// A circle, half filled.
+export function ThemeSwitch() {
+  const { next, switchTheme } = useThemeSwitch();
   return (
     <button
       className="icon-button theme-switch"
       type="button"
       aria-label={`Switch to ${next} mode`}
       title={`Switch to ${next} mode`}
-      onClick={() => {
-        setTheme(next);
-        setShown(next);
-      }}
+      onClick={switchTheme}
     >
       <span aria-hidden="true" />
     </button>

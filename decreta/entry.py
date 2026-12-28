@@ -36,7 +36,8 @@ class Entry:
     author: str
     decided_at: datetime
     updated_at: datetime
-    team: str | None = None
+    # A team entry is seen by everyone in any of these.
+    teams: tuple[str, ...] = ()
     contributors: tuple[str, ...] = ()
     sources: tuple[str, ...] = ()
     paths: tuple[str, ...] = ()
@@ -56,7 +57,7 @@ def new_entry(
     body: str,
     visibility: Visibility,
     author: str,
-    team: str | None = None,
+    teams: tuple[str, ...] = (),
     sources: tuple[str, ...] = (),
     paths: tuple[str, ...] = (),
     tags: tuple[str, ...] = (),
@@ -75,7 +76,7 @@ def new_entry(
         author=author,
         decided_at=now,
         updated_at=now,
-        team=team,
+        teams=teams,
         sources=sources,
         paths=paths,
         tags=normalized_tags(tags),
@@ -180,7 +181,7 @@ def problems_with_the_choices(entry: Entry) -> list[str]:
         problems.append(f"type must be one of {', '.join(ENTRY_TYPES)}")
     if entry.visibility not in VISIBILITIES:
         problems.append(f"visibility must be one of {', '.join(VISIBILITIES)}")
-    if entry.visibility == "team" and not entry.team:
+    if entry.visibility == "team" and not entry.teams:
         problems.append("a team entry needs a team")
     if entry.replaces == entry.id:
         problems.append("an entry cannot replace itself")

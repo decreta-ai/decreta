@@ -80,7 +80,7 @@ def test_record_shows_only_decisions_the_person_may_see(
         id="2026-11-21-growth-prices-a1b2",
         title="Prices",
         visibility="team",
-        team="growth",
+        teams=("growth",),
         author="bob@example.com",
     )
     save_entry(find_project(alice).decisions_folder, hidden)

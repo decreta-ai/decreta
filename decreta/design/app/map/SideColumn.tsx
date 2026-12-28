@@ -1,275 +1,280 @@
-// The side column: answers by meaning, reviews waiting on the reader, the latest decisions,
-// branches in flight, then people. A section with nothing in it is left out. Shared by
-// Decreta Cloud and decreta graph; Cloud adds its own button to the footer.
-import { useState, type ReactNode } from "react";
-import { Avatar, displayName, isInFlight, PersonRow, plural, RoleChip, StageChip } from "../people";
-import type { Answers, Concept, Decision, Flight, PersonWithCounts, TeamMap } from "../map-types";
-import { decisionWithId } from "./concepts";
-import { matchesBranch, matchesDecision, type Search } from "./matching";
+// The side column: one place to read. It lists the decisions, then shows the topic or the
+// decision chosen, each with a way back. Shared by Decreta Cloud and decreta graph.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isInFlight, plural } from "../people";
+import type { Answers, Concept, Decision, TeamMap } from "../map-types";
+import { choose, usePreferences } from "../preferences";
+import { isUnfiled } from "./concepts";
+import { DecisionView, type DecisionExtras } from "./DecisionView";
+import { FactsLine } from "./FactsLine";
+import { FilterChoices, Option, OptionsButton, isFiltering, NO_FILTER, type Filter } from "./filter";
+import { matchesDecision, matchesName, type Search } from "./matching";
+import { SortBar, sorted, type Sort } from "./sort";
+import { countsByState, stateOfTopic, type StateOf } from "./state";
+
+const PHONE_WIDTH = 760;
+const FIRST_SHOWN = 5;
 
 type OpenDecision = (decisionId: string) => void;
 
 type SideColumnProps = {
   map: TeamMap;
+  // The topics and decisions the filter keeps.
+  kept: Concept[];
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
   search: Search;
   shownAnswers: Answers | null;
-  onOpen: OpenDecision;
-  isOpen: (decisionId: string) => boolean;
-  selected: Concept | undefined;
-  footer?: ReactNode;
+  freshIds: Set<string>;
+  stateOf: StateOf;
+  topic: Concept | undefined;
+  decision: Decision | undefined;
+  // Whether it was opened from another decision, which going back returns to.
+  isFromDecision: boolean;
+  // The column then lists the topics too, in place of the map.
+  hasNoMap: boolean;
+  extras?: DecisionExtras;
   top?: ReactNode;
+  footer?: ReactNode;
+  onOpen: OpenDecision;
+  onOpenTopic: (topicId: string) => void;
+  onBack: () => void;
 };
 
 export function SideColumn(props: SideColumnProps) {
-  const { map, search, shownAnswers, onOpen, isOpen, selected, footer, top } = props;
+  const { map, topic, decision, isFromDecision, hasNoMap, stateOf, extras, onOpen, onBack } = props;
+  const [isShowingAll, setIsShowingAll] = useState(false);
+  const [isChoosing, setIsChoosing] = useState(false);
+  const preferences = usePreferences();
+  const options = { sort: preferences, isChoosing, onToggleChoosing: () => setIsChoosing(!isChoosing) };
+  const listsTopics = !preferences.lists_all && hasNoMap;
+  const { column, rememberScroll } = useColumnFor(decision?.id ?? topic?.id ?? null);
   return (
-    <aside className="side">
-      {top}
-      {shownAnswers && <AnswersByMeaning answers={shownAnswers} concepts={map.concepts} onOpen={onOpen} />}
-      <ReviewsWaiting map={map} onOpen={onOpen} />
-      <RecentDecisions map={map} search={search} onOpen={onOpen} isOpen={isOpen} />
-      <BranchesInFlight map={map} search={search} selected={selected} onOpen={onOpen} />
-      <People people={map.people} />
-      <SideFooter map={map}>{footer}</SideFooter>
+    <aside className="side" ref={column} tabIndex={-1} aria-label="Decisions" onScroll={rememberScroll}>
+      {(topic || decision) && (
+        <button className="text-button back" type="button" onClick={onBack}>
+          {`← ${isFromDecision ? "Back" : topic && decision ? topic.name : listsTopics ? "All topics" : "All decisions"}`}
+        </button>
+      )}
+      {decision ? <DecisionView key={decision.id} decision={decision} all={decisionsIn(map.concepts)} stateOf={stateOf} extras={extras} onOpen={onOpen} />
+        : topic ? <TopicView {...props} {...options} topic={topic} />
+        : <AllDecisions {...props} {...options} listsTopics={listsTopics} isShowingAll={isShowingAll} onToggleAll={() => setIsShowingAll(!isShowingAll)} />}
     </aside>
   );
 }
 
-// How much the project holds, then whatever the page adds, such as connecting a machine.
-export function SideFooter({ map, children }: { map?: TeamMap; children?: ReactNode }) {
-  const decisions = map ? map.concepts.flatMap((concept) => concept.decisions) : [];
-  const decrees = decisions.filter((decision) => decision.is_decree).length;
+function decisionsIn(concepts: Concept[]): Decision[] {
+  return concepts.flatMap((concept) => concept.decisions);
+}
+
+// A topic or decision opens at its top, and going back finds the list where it was left.
+function useColumnFor(openId: string | null) {
+  const column = useRef<HTMLElement>(null);
+  const listScroll = useRef(0);
+  const pageScroll = useRef(0);
+  const shownId = useRef(openId);
+  useEffect(() => {
+    if (shownId.current === openId) return;
+    shownId.current = openId;
+    const side = column.current!;
+    side.scrollTop = openId ? 0 : listScroll.current;
+    // The button that was pressed is gone, so the keyboard carries on from the column.
+    side.focus({ preventScroll: true });
+    // On a phone the whole page scrolls instead of the column.
+    if (!openId) window.scrollTo(0, pageScroll.current);
+    else if (window.innerWidth <= PHONE_WIDTH) side.scrollIntoView();
+  }, [openId]);
+  useEffect(() => {
+    if (openId) return;
+    function rememberPageScroll() {
+      pageScroll.current = window.scrollY;
+    }
+    window.addEventListener("scroll", rememberPageScroll);
+    return () => window.removeEventListener("scroll", rememberPageScroll);
+  }, [openId]);
+  function rememberScroll() {
+    if (!openId) listScroll.current = column.current!.scrollTop;
+  }
+  return { column, rememberScroll };
+}
+
+type OptionProps = { sort: Sort; isChoosing: boolean; onToggleChoosing: () => void };
+type AllDecisionsProps = SideColumnProps & OptionProps & { listsTopics: boolean; isShowingAll: boolean; onToggleAll: () => void };
+
+function AllDecisions(props: AllDecisionsProps) {
+  const { map, kept, filter, onFilter, isChoosing, onToggleChoosing, search, shownAnswers, freshIds, stateOf, top, footer, onOpen, onOpenTopic, sort, hasNoMap, listsTopics, isShowingAll, onToggleAll } = props;
+  const everything = decisionsIn(map.concepts);
+  const all = sorted(decisionsIn(kept), sort);
+  const rows = { freshIds, stateOf, sort, onOpen };
   return (
-    <div className="side-footer">
-      {map && <p className="tally">{`${plural(decisions.length, "decision")} · ${plural(decrees, "decree")}`}</p>}
-      {children}
-    </div>
+    <>
+      <div className="search-row">
+        {top}
+        {everything.length > 1 && <OptionsButton isOpen={isChoosing} filter={filter} onToggle={onToggleChoosing} />}
+      </div>
+      {isChoosing && everything.length > 1 && (
+        <div className="options">
+          {hasNoMap && !search.query && <ListChoice listsTopics={listsTopics} />}
+          <FilterChoices all={everything} stateOf={stateOf} filter={filter} onFilter={onFilter} />
+          {(search.query || !listsTopics) && <SortBar sort={sort} />}
+        </div>
+      )}
+      {search.query
+        ? <Found all={all} topics={hasNoMap ? kept : []} search={search} answers={shownAnswers} onOpenTopic={onOpenTopic} {...rows} />
+        : !all.length && everything.length ? <NothingKept onClear={isChoosing ? undefined : () => onFilter(NO_FILTER)} />
+        : (
+          <>
+            <DecisionList label="Waiting for your review" decisions={all.filter((decision) => stateOf(decision) === "waiting")} {...rows} />
+            {listsTopics
+              ? <Topics concepts={kept} stateOf={stateOf} onOpenTopic={onOpenTopic} />
+              : <Decisions all={all} isShowingAll={hasNoMap || isShowingAll} onToggleAll={hasNoMap ? undefined : onToggleAll} {...rows} />}
+          </>
+        )}
+      {footer}
+    </>
   );
 }
 
-const MOST_RECENT_SHOWN = 6;
+// While the choices are open, they have the button themselves.
+function NothingKept({ onClear }: { onClear?: () => void }) {
+  return (
+    <p className="hint">
+      No decision fits these choices. {onClear && <button className="link-button" type="button" onClick={onClear}>Clear filters</button>}
+    </p>
+  );
+}
 
-type SortBy = "updated" | "created";
-const SORT_NAMES: Record<SortBy, string> = { updated: "Last updated", created: "Created" };
+function ListChoice({ listsTopics }: { listsTopics: boolean }) {
+  return (
+    <Option name="List">
+      <div className="sort-bar" role="group" aria-label="List">
+        <button className="quiet-button" type="button" aria-pressed={listsTopics} onClick={() => choose({ lists_all: false })}>Topics</button>
+        <button className="quiet-button" type="button" aria-pressed={!listsTopics} onClick={() => choose({ lists_all: true })}>All decisions</button>
+      </div>
+    </Option>
+  );
+}
 
-type RecentProps = {
-  map: TeamMap;
-  search: Search;
-  onOpen: OpenDecision;
-  isOpen: (decisionId: string) => boolean;
-};
+type RowProps = { freshIds: Set<string>; stateOf: StateOf; sort: Sort; onOpen: OpenDecision };
+type ListProps = RowProps & { all: Decision[] };
 
-// Every decision, sorted by when it was last updated or made, newest first unless the
-// reader flips it; the first few show until the reader asks for all. Decrees carry the Clay dot.
-function RecentDecisions({ map, search, onOpen, isOpen }: RecentProps) {
-  const [sortBy, setSortBy] = useState<SortBy>("updated");
-  const [isNewestFirst, setIsNewestFirst] = useState(true);
-  const [isShowingAll, setIsShowingAll] = useState(false);
-  const sorted = map.concepts
-    .flatMap((concept) => concept.decisions)
-    .filter((decision) => matchesDecision(decision, search))
-    .sort((a, b) => {
-      const difference = Date.parse(a[sortBy]) - Date.parse(b[sortBy]);
-      return isNewestFirst ? -difference : difference;
-    });
-  if (!sorted.length) return null;
-  const shown = isShowingAll || search.query ? sorted : sorted.slice(0, MOST_RECENT_SHOWN);
+// Without `onToggleAll` there is nothing to fold away.
+type DecisionsProps = ListProps & { isShowingAll: boolean; onToggleAll?: () => void };
+
+// Each decision is listed once, so one waiting on the reader is not among the rest too.
+function Decisions({ all, isShowingAll, onToggleAll, ...rows }: DecisionsProps) {
+  const rest = all.filter((decision) => rows.stateOf(decision) !== "waiting");
   return (
     <>
-      <div className="section-heading">
-        <h2>Decisions</h2>
-        {sorted.length > MOST_RECENT_SHOWN && !search.query && (
-          <button className="link-button" type="button" aria-expanded={isShowingAll} onClick={() => setIsShowingAll(!isShowingAll)}>
-            {isShowingAll ? "Show fewer" : `Show all ${sorted.length}`}
-          </button>
-        )}
-      </div>
-      <div className="sort-bar">
-        <select aria-label="Sort decisions by" value={sortBy} onChange={(event) => setSortBy(event.target.value as SortBy)}>
-          {(Object.keys(SORT_NAMES) as SortBy[]).map((key) => (
-            <option key={key} value={key}>{SORT_NAMES[key]}</option>
-          ))}
-        </select>
-        <button className="quiet-button" type="button" aria-label="Reverse the order" onClick={() => setIsNewestFirst(!isNewestFirst)}>
-          {isNewestFirst ? "Newest first ↓" : "Oldest first ↑"}
+      <DecisionList label="Decisions" decisions={isShowingAll ? rest : rest.slice(0, FIRST_SHOWN)} {...rows} />
+      {onToggleAll && rest.length > FIRST_SHOWN && (
+        <button className="link-button" type="button" aria-expanded={isShowingAll} onClick={onToggleAll}>
+          {isShowingAll ? "Show fewer" : `Show all ${rest.length}`}
         </button>
-      </div>
-      <ul className="recent">
-        {shown.map((decision) => (
-          <li key={decision.id}>
-            <button type="button" aria-current={isOpen(decision.id) || undefined} onClick={() => onOpen(decision.id)}>
-              <span className="recent-meta">
-                <span>{decision[sortBy].slice(0, 10)}</span>
-                <StandingLabel decision={decision} />
+      )}
+    </>
+  );
+}
+
+type TopicsProps = { concepts: Concept[]; stateOf: StateOf; onOpenTopic: (topicId: string) => void };
+
+// In place of the map, where there is no room for it: its circles as a list, the largest first.
+function Topics({ concepts, stateOf, onOpenTopic }: TopicsProps) {
+  if (!concepts.length) return null;
+  const topics = [...concepts].sort((a, b) => (
+    Number(isUnfiled(a.id)) - Number(isUnfiled(b.id)) || b.decisions.length - a.decisions.length
+  ));
+  return (
+    <section>
+      <h3 className="label">Topics</h3>
+      <ul className="decisions topics">
+        {topics.map((topic) => (
+          <li key={topic.id}>
+            <button type="button" onClick={() => onOpenTopic(topic.id)}>
+              <span className={`topic-circle is-${stateOfTopic(topic, stateOf)}`} aria-hidden="true">{topic.decisions.length}</span>
+              <span className="decision-title">{topic.name}</span>
+              <span className="facts-line">
+                {[plural(topic.decisions.length, "decision"), ...countsByState(topic, stateOf)].join(" · ")}
               </span>
-              <span className="recent-title">{decision.title}</span>
             </button>
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+// `topics` can be found by name too, where there is no map to find them on.
+type FoundProps = ListProps & { topics: Concept[]; search: Search; answers: Answers | null; onOpenTopic: (topicId: string) => void };
+
+function Found({ all, topics, search, answers, onOpenTopic, ...rows }: FoundProps) {
+  const answering = (answers?.ids ?? []).map((id) => all.find((decision) => decision.id === id)).filter((found) => !!found);
+  const matching = all.filter((decision) => matchesDecision(decision, search) && !answering.includes(decision));
+  const named = topics.filter((topic) => matchesName(topic, search));
+  const isAsking = !!answers && !answers.ids && !answers.error;
+  return (
+    <>
+      {isAsking && <p className="hint">Asking&hellip;</p>}
+      {answers?.error && <p className="hint">{answers.error}</p>}
+      <DecisionList label="Answers" decisions={answering} {...rows} />
+      <Topics concepts={named} stateOf={rows.stateOf} onOpenTopic={onOpenTopic} />
+      <DecisionList label="Matching your words" decisions={matching} {...rows} />
+      {!isAsking && !answering.length && !named.length && !matching.length && <p className="hint">Nothing matches that.</p>}
     </>
   );
 }
 
-function StandingLabel({ decision }: { decision: Decision }) {
-  if (decision.is_decree) return <span className="standing decree">decree</span>;
-  if (decision.labels.includes("replaced")) return <span className="standing">replaced</span>;
-  if (isInFlight(decision.stage)) return <span className="standing">in flight</span>;
-  return null;
-}
-
-function ReviewsWaiting({ map, onOpen }: { map: TeamMap; onOpen: OpenDecision }) {
-  if (!map.reviews_waiting_on_you.length) return null;
+function TopicView({ map, topic, kept, filter, onFilter, freshIds, stateOf, sort, isChoosing, onToggleChoosing, onOpen }: SideColumnProps & OptionProps & { topic: Concept }) {
+  const all = sorted(kept.find((concept) => concept.id === topic.id)?.decisions ?? [], sort);
+  const waiting = all.filter((decision) => stateOf(decision) === "waiting");
+  const decisions = all.filter((decision) => !waiting.includes(decision));
+  const rows = { freshIds, stateOf, sort, onOpen };
+  // With one decision there is nothing to choose, unless a filter is hiding it.
+  const hasOptions = topic.decisions.length > 1 || isFiltering(filter);
   return (
     <>
-      <h2>Waiting on your review</h2>
-      <ul className="answers">
-        {map.reviews_waiting_on_you.map((waiting) => (
-          <li key={waiting.review}>
-            <button type="button" onClick={() => onOpen(waiting.id)}>{waiting.title}</button>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-type AnswersProps = { answers: Answers; concepts: Concept[]; onOpen: OpenDecision };
-
-function AnswersByMeaning(props: AnswersProps) {
-  return (
-    <>
-      <h2>Answers by meaning</h2>
-      <AnswerList {...props} />
-    </>
-  );
-}
-
-function AnswerList({ answers, concepts, onOpen }: AnswersProps) {
-  if (answers.error) return <p className="hint">{answers.error}</p>;
-  if (!answers.ids) return <p className="hint">Asking&hellip;</p>;
-  const found = answers.ids.map((id) => decisionWithId(concepts, id)).filter((decision) => !!decision);
-  if (!found.length) return <p className="hint">No decision answers that.</p>;
-  return (
-    <ul className="answers">
-      {found.map((decision) => (
-        <li key={decision.id}>
-          <button type="button" onClick={() => onOpen(decision.id)}>{decision.title}</button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-type BranchesProps = { map: TeamMap; search: Search; selected: Concept | undefined; onOpen: OpenDecision };
-
-// There can be many branches, so the list stays folded until a topic is chosen, a search is
-// typed, or the reader asks for it.
-function BranchesInFlight({ map, search, selected, onOpen }: BranchesProps) {
-  const [isShowingAll, setIsShowingAll] = useState(false);
-  const flights = map.in_flight.filter((flight) => matchesBranch(flight, search));
-  if (selected) {
-    if (!flights.some((flight) => isInTopic(flight, selected))) return null;
-    return (
-      <>
-        <h2>Branches in flight in {selected.name}</h2>
-        <FlightsInTopic flights={flights} topic={selected} onOpen={onOpen} />
-      </>
-    );
-  }
-  if (!flights.length) return null;
-  const isShown = isShowingAll || !!search.query;
-  return (
-    <>
-      <div className="section-heading">
-        <h2>Branches in flight</h2>
-        {!search.query && (
-          <button className="link-button" type="button" aria-expanded={isShown} onClick={() => setIsShowingAll(!isShown)}>
-            {isShown ? "Hide" : `Show ${map.in_flight.length}`}
-          </button>
-        )}
-      </div>
-      {isShown
-        ? <FlightsByTopic flights={flights} concepts={map.concepts} onOpen={onOpen} />
-        : <p className="hint">Choose a topic on the map to see its branches.</p>}
-    </>
-  );
-}
-
-type FlightsProps = { flights: Flight[]; onOpen: OpenDecision };
-
-function FlightsByTopic({ flights, concepts, onOpen }: FlightsProps & { concepts: Concept[] }) {
-  const topics = concepts.filter((concept) => flights.some((flight) => isInTopic(flight, concept)));
-  return (
-    <>
-      {topics.map((topic) => (
-        <div key={topic.id}>
-          <h3 className="flight-topic">{topic.name}</h3>
-          <FlightsInTopic flights={flights} topic={topic} onOpen={onOpen} />
+      <div>
+        <div className="search-row">
+          <h2 className="side-title">{topic.name}</h2>
+          {hasOptions && <OptionsButton isOpen={isChoosing} filter={filter} onToggle={onToggleChoosing} />}
         </div>
-      ))}
+        {topic.summary && <p className="summary">{topic.summary}</p>}
+      </div>
+      {isChoosing && hasOptions && (
+        <div className="options">
+          <FilterChoices all={decisionsIn(map.concepts)} stateOf={stateOf} filter={filter} onFilter={onFilter} />
+          <SortBar sort={sort} />
+        </div>
+      )}
+      {!all.length && <NothingKept onClear={isChoosing ? undefined : () => onFilter(NO_FILTER)} />}
+      <DecisionList label="Waiting for your review" decisions={waiting} {...rows} />
+      {isUnfiled(topic.id) ? (
+        <>
+          <DecisionList label="Not merged yet" decisions={decisions.filter((decision) => isInFlight(decision.stage))} {...rows} />
+          <DecisionList label="Merged, needs a topic" decisions={decisions.filter((decision) => !isInFlight(decision.stage))} {...rows} />
+        </>
+      ) : <DecisionList label={waiting.length ? "Decisions" : undefined} decisions={decisions} {...rows} />}
     </>
   );
 }
 
-function FlightsInTopic({ flights, topic, onOpen }: FlightsProps & { topic: Concept }) {
-  const inTopic = flights.filter((flight) => isInTopic(flight, topic));
-  return (
-    <>
-      {inTopic.map((flight) => (
-        <FlightCard key={`${flight.author.email} ${flight.branch}`} flight={flight} topic={topic} onOpen={onOpen} />
-      ))}
-    </>
-  );
-}
+type DecisionListProps = RowProps & { label?: string; decisions: Decision[] };
 
-function isInTopic(flight: Flight, topic: Concept): boolean {
-  return flight.decisions.some((decision) => decision.concept === topic.id);
-}
-
-function FlightCard({ flight, topic, onOpen }: { flight: Flight; topic: Concept; onOpen: OpenDecision }) {
+function DecisionList({ label, decisions, freshIds, stateOf, sort, onOpen }: DecisionListProps) {
+  if (!decisions.length) return null;
   return (
-    <div className="branch">
-      <div className="branch-top">
-        <Avatar person={flight.author} isSmall />
-        <span className="branch-name">{flight.branch}</span>
-      </div>
-      <div className="decision-meta">
-        <span>{displayName(flight.author)}</span>
-        <StageChip stage={flight.stage} />
-      </div>
-      <ul>
-        {flight.decisions.filter((decision) => decision.concept === topic.id).map((decision) => (
-          <li key={decision.id}>
-            <button type="button" onClick={() => onOpen(decision.id)}>{decision.title}</button>
+    <section>
+      {label && <h3 className="label">{label}</h3>}
+      <ul className="decisions">
+        {decisions.map((decision) => (
+          <li key={decision.id} className={freshIds.has(decision.id) ? "fresh" : undefined}>
+            <button type="button" onClick={() => onOpen(decision.id)}>
+              <span className="decision-title">{decision.title}</span>
+              <FactsLine decision={decision} stateOf={stateOf} date={decision[sort.sort_by]} />
+            </button>
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function People({ people }: { people: PersonWithCounts[] }) {
-  if (!people.length) return null;
-  return (
-    <>
-      <h2>People</h2>
-      <ul className="people">
-        {people.map((person) => <PersonWithWork key={person.email} person={person} />)}
-      </ul>
-    </>
-  );
-}
-
-function PersonWithWork({ person }: { person: PersonWithCounts }) {
-  const inFlight = person.in_flight ? `, ${person.in_flight} in flight` : "";
-  return (
-    <li>
-      <PersonRow person={person} />
-      <span className="person-work">
-        <RoleChip role={person.role} />
-        <span className="counts">{plural(person.decisions, "decision") + inFlight}</span>
-      </span>
-    </li>
+    </section>
   );
 }

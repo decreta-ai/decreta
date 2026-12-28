@@ -125,6 +125,7 @@ def test_links_to_an_entry_the_reader_cannot_see_draw_nothing(project: Project) 
 
     assert data["links"] == []
     assert [concept["name"] for concept in data["concepts"]] == ["Mine"]
+    assert data["concepts"][0]["decisions"][0]["links"] == []
 
 
 def test_a_decision_replaced_twice_over_joins_the_latest_ones_concept(project: Project) -> None:
@@ -162,6 +163,24 @@ def test_concepts_link_when_their_decisions_replace_mention_or_relate(project: P
     assert link["reasons"] == {"replaces": 1, "mentions": 1, "related": 1}
     assert link["weight"] == 3
     assert {link["from"], link["to"]} == {topics[0].id, topics[1].id}
+
+
+def test_each_decision_carries_the_decisions_it_names(project: Project) -> None:
+    old, other, base = saved(project, *(a_decision(title) for title in ("Old", "Other", "Base")))
+    (new,) = saved(
+        project,
+        a_decision("New", f"Builds on [[{base.id}]].", replaces=old.id, related=(other.id,)),
+    )
+
+    data = data_in(graph_html(project, Reader(ALICE), [new, other, base]))
+
+    links = {item["title"]: item["links"] for item in data["concepts"][0]["decisions"]}
+    assert links["New"] == [
+        {"id": old.id, "kind": "replaces"},
+        {"id": base.id, "kind": "mentions"},
+        {"id": other.id, "kind": "related"},
+    ]
+    assert links["Old"] == links["Other"] == links["Base"] == []
 
 
 def test_a_shared_file_counts_once_however_many_decisions_touch_it(project: Project) -> None:
@@ -217,7 +236,6 @@ def test_an_empty_graph_still_renders_a_valid_page(project: Project) -> None:
     assert data_in(html) == {
         "concepts": [],
         "links": [],
-        "in_flight": [],
         "people": [],
         "reviews_waiting_on_you": [],
     }
@@ -238,12 +256,10 @@ def test_each_decision_carries_what_the_cloud_map_draws(project: Project) -> Non
         "name": None,
         "github": None,
         "avatar": None,
-        "role": None,
     }
     assert [person["email"] for person in item["contributors"]] == ["bob@example.com"]
     assert item["agent_sessions"] == ["abc123"]
-    assert (item["comments"], item["reviews"], item["contradicts"]) == ([], [], [])
-    assert [(person["email"], person["decisions"]) for person in data["people"]] == [(ALICE, 1)]
+    assert all(item[name] == [] for name in ("comments", "reviews", "work", "contradicts"))
 
 
 def test_the_page_loads_nothing_from_the_network(project: Project) -> None:

@@ -13,7 +13,7 @@ def test_everyone_can_see_a_company_entry() -> None:
 
 
 def test_only_the_team_and_the_author_can_see_a_team_entry() -> None:
-    entry = an_entry(visibility="team", team="payments", author="dave@example.com")
+    entry = an_entry(visibility="team", teams=("payments",), author="dave@example.com")
 
     assert can_see(ALICE, entry)
     assert not can_see(CAROL, entry)
@@ -27,10 +27,17 @@ def test_only_the_author_can_see_a_private_entry() -> None:
     assert not can_see(BOB, entry)
 
 
+def test_an_entry_for_several_teams_is_seen_by_each() -> None:
+    entry = an_entry(visibility="team", teams=("payments", "search"), author="dave@example.com")
+    assert can_see(Reader("eve@example.com", ("search",)), entry)
+    assert not can_see(Reader("eve@example.com", ("growth",)), entry)
+
+
 def test_an_entry_may_only_name_entries_all_of_its_readers_can_see() -> None:
     company = an_entry(visibility="company")
-    payments = an_entry(visibility="team", team="payments")
-    other_team = an_entry(visibility="team", team="search")
+    payments = an_entry(visibility="team", teams=("payments",))
+    other_team = an_entry(visibility="team", teams=("search",))
+    both = an_entry(visibility="team", teams=("payments", "search"))
     private = an_entry(visibility="private")
 
     assert is_seen_by_every_reader_of(company, company)
@@ -39,4 +46,6 @@ def test_an_entry_may_only_name_entries_all_of_its_readers_can_see() -> None:
     assert is_seen_by_every_reader_of(payments, company)
     assert is_seen_by_every_reader_of(payments, payments)
     assert not is_seen_by_every_reader_of(payments, other_team)
+    assert is_seen_by_every_reader_of(payments, both)
+    assert not is_seen_by_every_reader_of(both, payments)
     assert is_seen_by_every_reader_of(private, payments)
