@@ -122,6 +122,11 @@ export function Select<T extends string>({ label, options, nameOf = (option) => 
     button.ref.current?.focus();
     if (option !== chosen) onChoose(option);
   }
+  function openWithArrows(event: ReactKeyboardEvent) {
+    if (isOpen || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+    event.preventDefault();
+    button.onClick();
+  }
   function moveWithArrows(event: ReactKeyboardEvent<HTMLElement>) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
@@ -133,25 +138,27 @@ export function Select<T extends string>({ label, options, nameOf = (option) => 
   }
   return (
     <div className="select" {...box}>
-      <button className="dropdown" type="button" aria-label={`${label}: ${current}`} aria-haspopup="listbox" disabled={isFixed} title={title} {...button}>
+      <button className="dropdown" type="button" aria-label={`${label}: ${current}`} aria-haspopup="listbox" disabled={isFixed} title={title} onKeyDown={openWithArrows} {...button}>
         {chosen === null ? <span className="none-chosen">{none}</span> : current}
       </button>
       {isOpen && (
-        <div className="select-options" role="listbox" aria-label={label} onKeyDown={moveWithArrows}>
-          {addHint && <OptionSearch hint={addHint} typed={typed} onType={setTyped} onEnter={() => onEnter && choose(onEnter)} />}
-          {shown.map((option, index) => (
-            <button
-              key={option}
-              className="choice"
-              type="button"
-              role="option"
-              aria-selected={option === chosen}
-              autoFocus={!addHint && (chosen === null ? index === 0 : option === chosen)}
-              onClick={() => choose(option)}
-            >
-              <span>{nameOf(option)}</span>
-            </button>
-          ))}
+        <div className="select-options" onKeyDown={moveWithArrows}>
+          {addHint && <OptionSearch hint={addHint} typed={typed} onType={setTyped} onEnter={() => onEnter !== null && choose(onEnter)} />}
+          <div role="listbox" aria-label={label}>
+            {shown.map((option, index) => (
+              <button
+                key={option}
+                className="choice"
+                type="button"
+                role="option"
+                aria-selected={option === chosen}
+                autoFocus={!addHint && (chosen === null ? index === 0 : option === chosen)}
+                onClick={() => choose(option)}
+              >
+                <span>{nameOf(option)}</span>
+              </button>
+            ))}
+          </div>
           {addHint && added && <AddOption name={added} onAdd={() => choose(added)} />}
         </div>
       )}
@@ -187,7 +194,7 @@ export function MultiSelect<T extends string>({ label, many, options, nameOf = (
     onChoose(options.filter((each) => (each === option) !== chosen.includes(each)));
   }
   function add(option: T | null) {
-    if (option && !chosen.includes(option)) onChoose([...chosen, option]);
+    if (option !== null && !chosen.includes(option)) onChoose([...chosen, option]);
     setTyped("");
   }
   const names = chosen.map(nameOf);

@@ -187,7 +187,7 @@ def plant_decisions(project: Project) -> Planted:
         title="Backend owns checkout.py and queue.py",
         body="Route changes to checkout and the queue through the backend team.",
         visibility="team",
-        team="backend",
+        teams=("backend",),
         paths=("checkout.py", "queue.py"),
     )
     private_decision = record_entry(
@@ -201,7 +201,7 @@ def plant_decisions(project: Project) -> Planted:
         title="Payments on-call rotation starts Monday",
         body="For the payments-oncall team only.",
         visibility="team",
-        team="payments-oncall",
+        teams=("payments-oncall",),
     )
     retries_v1 = record_entry(
         project,
@@ -228,7 +228,7 @@ def record_entry(
     title: str,
     body: str,
     visibility: Visibility,
-    team: str | None = None,
+    teams: tuple[str, ...] = (),
     paths: tuple[str, ...] = (),
     replaces: Entry | None = None,
 ) -> Entry:
@@ -238,7 +238,7 @@ def record_entry(
         body,
         visibility,
         "alice@example.com",
-        team=team,
+        teams=teams,
         paths=paths,
         repo=project.repo,
         branch="main",
