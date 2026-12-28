@@ -7,6 +7,7 @@ import { ConceptMap, type MapControls } from "./ConceptMap";
 import type { DecisionExtras } from "./DecisionView";
 import { matchesConcept, type Search } from "./matching";
 import { SideColumn } from "./SideColumn";
+import { statesOn } from "./state";
 
 export type MapViewProps = {
   map: TeamMap;
@@ -30,6 +31,7 @@ export function MapView(props: MapViewProps) {
   const [topicId, setTopicId] = useState<string | null>(null);
   const [decisionId, setDecisionId] = useState<string | null>(null);
   const controls = useRef<MapControls>(null);
+  const stateOf = statesOn(map);
   const topic = map.concepts.find((concept) => concept.id === topicId);
   const decision = decisionId ? decisionWithId(map.concepts, decisionId) : undefined;
   const selectedId = decision ? conceptHolding(map.concepts, decision.id)!.id : topic?.id ?? null;
@@ -49,6 +51,12 @@ export function MapView(props: MapViewProps) {
     controls.current?.show(holding.id);
   }
 
+  // What left the map is closed for good, so its return does not take the reader away from the list.
+  useEffect(() => {
+    if (!topic) setTopicId(null);
+    if (!decision) setDecisionId(null);
+  }, [map]);
+
   useEffect(() => {
     if (!awaitedId || !conceptHolding(map.concepts, awaitedId)) return;
     openDecision(awaitedId);
@@ -62,6 +70,7 @@ export function MapView(props: MapViewProps) {
         search={search}
         shownAnswers={shownAnswers}
         freshIds={freshIds}
+        stateOf={stateOf}
         topic={topic}
         decision={decision}
         extras={extras}
@@ -71,7 +80,7 @@ export function MapView(props: MapViewProps) {
         onBack={() => (decision ? setDecisionId(null) : setTopicId(null))}
       />
       <section className="stage">
-        <ConceptMap ref={controls} concepts={map.concepts} links={map.links} selectedId={selectedId} matchingIds={matchingIds} onSelect={openTopic} />
+        <ConceptMap ref={controls} concepts={map.concepts} links={map.links} stateOf={stateOf} selectedId={selectedId} matchingIds={matchingIds} onSelect={openTopic} />
         {!map.concepts.length && <div className="empty">{empty}</div>}
       </section>
     </>

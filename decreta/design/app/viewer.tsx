@@ -24,7 +24,6 @@ function Viewer({ snapshot }: { snapshot: Snapshot }) {
             <span className="crumb">{snapshot.project}</span>
           </div>
         </div>
-        <div />
         <div className="top-end">
           <ThemeSwitch />
         </div>

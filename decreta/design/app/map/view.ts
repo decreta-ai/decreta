@@ -48,3 +48,10 @@ export function zoomedView(view: View, x: number, y: number, factor: number): Vi
     y: y - ((y - view.y) / view.scale) * scale,
   };
 }
+
+/** Part of the way from one view to another: quick at first, then easing into place. */
+export function betweenViews(from: View, to: View, progress: number): View {
+  const eased = 1 - (1 - progress) ** 3;
+  const between = (start: number, end: number) => start + (end - start) * eased;
+  return { scale: between(from.scale, to.scale), x: between(from.x, to.x), y: between(from.y, to.y) };
+}

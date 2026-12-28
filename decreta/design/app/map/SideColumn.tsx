@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isInFlight } from "../people";
 import type { Answers, Concept, Decision, TeamMap } from "../map-types";
 import { isUnfiled } from "./concepts";
-import { DecisionView, factsLine, type DecisionExtras } from "./DecisionView";
+import { DecisionView, FactsLine, type DecisionExtras } from "./DecisionView";
 import { matchesDecision, type Search } from "./matching";
+import type { StateOf } from "./state";
 
 const PHONE_WIDTH = 760;
 const LATEST_SHOWN = 5;
@@ -17,6 +18,7 @@ type SideColumnProps = {
   search: Search;
   shownAnswers: Answers | null;
   freshIds: Set<string>;
+  stateOf: StateOf;
   topic: Concept | undefined;
   decision: Decision | undefined;
   extras?: DecisionExtras;
@@ -27,7 +29,7 @@ type SideColumnProps = {
 };
 
 export function SideColumn(props: SideColumnProps) {
-  const { topic, decision, extras, onOpen, onBack } = props;
+  const { topic, decision, stateOf, extras, onOpen, onBack } = props;
   const [isShowingAll, setIsShowingAll] = useState(false);
   const { column, rememberScroll } = useColumnFor(decision?.id ?? topic?.id ?? null);
   return (
@@ -37,7 +39,7 @@ export function SideColumn(props: SideColumnProps) {
           {`← ${topic && decision ? topic.name : "All decisions"}`}
         </button>
       )}
-      {decision ? <DecisionView key={decision.id} decision={decision} extras={extras} onOpen={onOpen} />
+      {decision ? <DecisionView key={decision.id} decision={decision} stateOf={stateOf} extras={extras} onOpen={onOpen} />
         : topic ? <TopicView {...props} topic={topic} />
         : <AllDecisions {...props} isShowingAll={isShowingAll} onToggleAll={() => setIsShowingAll(!isShowingAll)} />}
     </aside>
@@ -48,6 +50,7 @@ export function SideColumn(props: SideColumnProps) {
 function useColumnFor(openId: string | null) {
   const column = useRef<HTMLElement>(null);
   const listScroll = useRef(0);
+  const pageScroll = useRef(0);
   const shownId = useRef(openId);
   useEffect(() => {
     if (shownId.current === openId) return;
@@ -56,8 +59,17 @@ function useColumnFor(openId: string | null) {
     side.scrollTop = openId ? 0 : listScroll.current;
     // The button that was pressed is gone, so the keyboard carries on from the column.
     side.focus({ preventScroll: true });
-    // On a phone the column is below the map, so what was opened there would be out of sight.
-    if (openId && window.innerWidth <= PHONE_WIDTH) side.scrollIntoView();
+    // On a phone the whole page scrolls instead of the column.
+    if (!openId) window.scrollTo(0, pageScroll.current);
+    else if (window.innerWidth <= PHONE_WIDTH) side.scrollIntoView();
+  }, [openId]);
+  useEffect(() => {
+    if (openId) return;
+    function rememberPageScroll() {
+      pageScroll.current = window.scrollY;
+    }
+    window.addEventListener("scroll", rememberPageScroll);
+    return () => window.removeEventListener("scroll", rememberPageScroll);
   }, [openId]);
   function rememberScroll() {
     if (!openId) listScroll.current = column.current!.scrollTop;
@@ -68,37 +80,39 @@ function useColumnFor(openId: string | null) {
 type AllDecisionsProps = SideColumnProps & { isShowingAll: boolean; onToggleAll: () => void };
 
 function AllDecisions(props: AllDecisionsProps) {
-  const { map, search, shownAnswers, freshIds, top, footer, onOpen, isShowingAll, onToggleAll } = props;
+  const { map, search, shownAnswers, freshIds, stateOf, top, footer, onOpen, isShowingAll, onToggleAll } = props;
   const all = map.concepts.flatMap((concept) => concept.decisions)
     .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
-  const rows = { freshIds, onOpen };
+  const rows = { freshIds, stateOf, onOpen };
   return (
     <>
       {top}
       {search.query
         ? <Found all={all} search={search} answers={shownAnswers} {...rows} />
-        : <Latest all={all} map={map} isShowingAll={isShowingAll} {...rows} />}
-      {!search.query && all.length > LATEST_SHOWN && (
-        <button className="link-button" type="button" aria-expanded={isShowingAll} onClick={onToggleAll}>
-          {isShowingAll ? "Show fewer" : `Show all ${all.length}`}
-        </button>
-      )}
+        : <Latest all={all} isShowingAll={isShowingAll} onToggleAll={onToggleAll} {...rows} />}
       {footer}
     </>
   );
 }
 
-type ListProps = { all: Decision[]; freshIds: Set<string>; onOpen: OpenDecision };
+type RowProps = { freshIds: Set<string>; stateOf: StateOf; onOpen: OpenDecision };
+type ListProps = RowProps & { all: Decision[] };
+
+type LatestProps = ListProps & { isShowingAll: boolean; onToggleAll: () => void };
 
 // Each decision is listed once, so one waiting on the reader is not among the latest too.
-function Latest({ all, map, isShowingAll, ...rows }: ListProps & { map: TeamMap; isShowingAll: boolean }) {
-  const waitingIds = new Set(map.reviews_waiting_on_you.map((waiting) => waiting.id));
-  const waiting = all.filter((decision) => waitingIds.has(decision.id));
-  const rest = all.filter((decision) => !waitingIds.has(decision.id));
+function Latest({ all, isShowingAll, onToggleAll, ...rows }: LatestProps) {
+  const waiting = all.filter((decision) => rows.stateOf(decision) === "waiting");
+  const rest = all.filter((decision) => rows.stateOf(decision) !== "waiting");
   return (
     <>
       <DecisionList label="Waiting for your review" decisions={waiting} {...rows} />
       <DecisionList label="Latest" decisions={isShowingAll ? rest : rest.slice(0, LATEST_SHOWN)} {...rows} />
+      {rest.length > LATEST_SHOWN && (
+        <button className="link-button" type="button" aria-expanded={isShowingAll} onClick={onToggleAll}>
+          {isShowingAll ? "Show fewer" : `Show all ${rest.length}`}
+        </button>
+      )}
     </>
   );
 }
@@ -118,9 +132,9 @@ function Found({ all, search, answers, ...rows }: ListProps & { search: Search; 
   );
 }
 
-function TopicView({ topic, freshIds, onOpen }: SideColumnProps & { topic: Concept }) {
+function TopicView({ topic, freshIds, stateOf, onOpen }: SideColumnProps & { topic: Concept }) {
   const { decisions } = topic;
-  const rows = { freshIds, onOpen };
+  const rows = { freshIds, stateOf, onOpen };
   return (
     <>
       <div>
@@ -137,9 +151,9 @@ function TopicView({ topic, freshIds, onOpen }: SideColumnProps & { topic: Conce
   );
 }
 
-type DecisionListProps = { label?: string; decisions: Decision[]; freshIds: Set<string>; onOpen: OpenDecision };
+type DecisionListProps = RowProps & { label?: string; decisions: Decision[] };
 
-function DecisionList({ label, decisions, freshIds, onOpen }: DecisionListProps) {
+function DecisionList({ label, decisions, freshIds, stateOf, onOpen }: DecisionListProps) {
   if (!decisions.length) return null;
   return (
     <section>
@@ -149,7 +163,7 @@ function DecisionList({ label, decisions, freshIds, onOpen }: DecisionListProps)
           <li key={decision.id} className={freshIds.has(decision.id) ? "fresh" : undefined}>
             <button type="button" onClick={() => onOpen(decision.id)}>
               <span className="decision-title">{decision.title}</span>
-              <span className="facts-line">{factsLine(decision)}</span>
+              <FactsLine decision={decision} stateOf={stateOf} />
             </button>
           </li>
         ))}

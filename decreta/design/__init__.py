@@ -9,9 +9,9 @@ fonts/ into FOLDER, so a product's build copies them in rather than keeping its 
 
     python -m decreta.design FOLDER --map-source
 
-writes the map's source (app/: the side column, the map, the decision panel and their
-styles) into FOLDER. Decreta Cloud builds its map from it; `decreta graph` uses the same
-source built once, in map-build/ (rebuild it with `npm run build` in webui/).
+writes the map's source (app/: the side column, the map and their styles) into FOLDER.
+Decreta Cloud builds its map from it; `decreta graph` uses the same source built once, in
+map-build/ (rebuild it with `npm run build` in webui/).
 """
 
 import argparse

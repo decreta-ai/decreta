@@ -15,12 +15,11 @@ function initialsOf(person: Person): string {
 }
 
 // Only a secure picture is shown, so a profile cannot point the page at a plain http address.
-export function Avatar({ person, isSmall = false }: { person: Person; isSmall?: boolean }) {
-  const className = isSmall ? "avatar small" : "avatar";
+export function Avatar({ person }: { person: Person }) {
   if (person.avatar?.startsWith("https://")) {
-    return <img className={className} src={person.avatar} alt="" />;
+    return <img className="avatar" src={person.avatar} alt="" />;
   }
-  return <span className={className}>{initialsOf(person) || "?"}</span>;
+  return <span className="avatar">{initialsOf(person) || "?"}</span>;
 }
 
 export function PersonRow({ person }: { person: Person }) {

@@ -5,7 +5,8 @@ import { plural } from "../people";
 import type { Concept, Link } from "../map-types";
 import { linksTouching, reasonsText } from "./concepts";
 import { emptySimulation, placeConcepts, radiusOf, reheat, settle, SETTLED_ALPHA, tick, type Node } from "./layout";
-import { fittedView, isInView, transformOf, viewCentredOn, zoomedView, type View } from "./view";
+import { MapKey, stateName, stateOfTopic, type StateOf } from "./state";
+import { betweenViews, fittedView, isInView, transformOf, viewCentredOn, zoomedView, type View } from "./view";
 
 // Moves the map only when the topic is out of view.
 export type MapControls = { show: (conceptId: string) => void };
@@ -13,6 +14,7 @@ export type MapControls = { show: (conceptId: string) => void };
 type ConceptMapProps = {
   concepts: Concept[];
   links: Link[];
+  stateOf: StateOf;
   selectedId: string | null;
   matchingIds: Set<string>;
   onSelect: (conceptId: string | null) => void;
@@ -23,6 +25,7 @@ type ConceptMapProps = {
 const CLICK_SLOP = 4;
 const WHEEL_ZOOM = 1.1;
 const BUTTON_ZOOM = 1.4;
+const GLIDE_MS = 350;
 
 type Press = { startX: number; startY: number; offsetX: number; offsetY: number; dragged: Node | null };
 
@@ -35,11 +38,13 @@ function nearIds(focusId: string | null, links: Link[]): Set<string> {
   return new Set([focusId, ...linksTouching(focusId, links).flatMap((link) => [link.from, link.to])]);
 }
 
-export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect, ref }: ConceptMapProps) {
+export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, onSelect, ref }: ConceptMapProps) {
   const svg = useRef<SVGSVGElement>(null);
   const viewport = useRef<SVGGElement>(null);
   const simulation = useRef(emptySimulation());
   const view = useRef<View>({ scale: 1, x: 0, y: 0 });
+  // Where the map is gliding to, if it is.
+  const goal = useRef<View | null>(null);
   const conceptElements = useRef(new Map<string, SVGGElement>());
   const linkElements = useRef(new Map<string, SVGLineElement>());
   const press = useRef<Press | null>(null);
@@ -54,16 +59,36 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
   function zoomBy(factor: number) {
     measure();
     const { width, height } = simulation.current;
-    showView(zoomedView(view.current, width / 2, height / 2, factor));
+    glideTo(zoomedView(goal.current ?? view.current, width / 2, height / 2, factor));
   }
 
-  function recentre() {
+  function wholeMap(): View {
     measure();
-    const { width, height } = simulation.current;
-    showView(fittedView(simulation.current.nodes, width, height));
+    const { nodes, width, height } = simulation.current;
+    return fittedView(nodes, width, height);
+  }
+
+  // Anything else that moves the map ends the glide, so it never pulls against a hand.
+  function glideTo(next: View) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return showView(next);
+    const from = view.current;
+    const start = performance.now();
+    goal.current = next;
+    requestAnimationFrame(function step(now) {
+      if (goal.current !== next) return;
+      const progress = Math.min(Math.max(now - start, 0) / GLIDE_MS, 1);
+      if (progress === 1) return showView(next);
+      drawView(betweenViews(from, next, progress));
+      requestAnimationFrame(step);
+    });
   }
 
   function showView(next: View) {
+    goal.current = null;
+    drawView(next);
+  }
+
+  function drawView(next: View) {
     view.current = next;
     viewport.current?.setAttribute("transform", transformOf(next));
   }
@@ -91,7 +116,7 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
     placeConcepts(current, concepts, links);
     if (isFirstDraw && current.nodes.length) {
       settle(current);
-      showView(fittedView(current.nodes, current.width, current.height));
+      showView(wholeMap());
     }
     paint();
   }, [concepts, links]);
@@ -147,17 +172,28 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
     };
   }, []);
 
+  // The map fits itself to the window again when that changes size. In a narrow one it is hidden.
+  useEffect(() => {
+    const canvas = svg.current!;
+    const observer = new ResizeObserver(() => {
+      if (canvas.clientWidth && simulation.current.nodes.length) showView(wholeMap());
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
+
   useImperativeHandle(ref, () => ({
     show(conceptId: string) {
       const node = simulation.current.byId.get(conceptId);
       if (!node) return;
       measure();
       const { width, height } = simulation.current;
-      if (!isInView(node, view.current, width, height)) showView(viewCentredOn(node, view.current, width, height));
+      if (!isInView(node, view.current, width, height)) glideTo(viewCentredOn(node, view.current, width, height));
     },
   }), []);
 
   function startPress(event: PointerEvent, dragged: Node | null) {
+    goal.current = null;
     press.current = {
       startX: event.clientX,
       startY: event.clientY,
@@ -205,8 +241,9 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
           {concepts.map((concept) => {
             const radius = radiusOf(concept);
             const hasDecree = concept.decisions.some((decision) => decision.is_decree);
+            const state = stateOfTopic(concept, stateOf);
             const classes = [
-              "concept", near.has(concept.id) && "near", !matchingIds.has(concept.id) && "dim",
+              "concept", `is-${state}`, near.has(concept.id) && "near", !matchingIds.has(concept.id) && "dim",
               concept.id === selectedId && "selected",
             ];
             return (
@@ -219,7 +256,7 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
                 className={classes.filter(Boolean).join(" ")}
                 role="button"
                 tabIndex={0}
-                aria-label={`${concept.name}, ${plural(concept.decisions.length, "decision")}`}
+                aria-label={`${concept.name}, ${plural(concept.decisions.length, "decision")}, ${stateName(state)}`}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter" && event.key !== " ") return;
                   event.preventDefault();
@@ -235,7 +272,7 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
                 onPointerLeave={() => setHoveredId(null)}
               >
                 <circle className="concept-circle" r={radius} />
-                {hasDecree && <circle className="decree-dot" cx={radius * Math.SQRT1_2} cy={-radius * Math.SQRT1_2} r={5} />}
+                {hasDecree && state !== "locked" && <circle className="decree-dot" cx={radius * Math.SQRT1_2} cy={-radius * Math.SQRT1_2} r={5} />}
                 <text className="concept-count">{concept.decisions.length}</text>
                 <Label className="concept-name" y={radius + 26} text={concept.name} />
               </g>
@@ -243,11 +280,12 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
           })}
         </g>
       </svg>
+      {concepts.length > 0 && <MapKey concepts={concepts} stateOf={stateOf} />}
       {concepts.length > 0 && (
         <div className="map-controls">
           <MapButton label="Zoom in" onClick={() => zoomBy(BUTTON_ZOOM)}>+</MapButton>
           <MapButton label="Zoom out" onClick={() => zoomBy(1 / BUTTON_ZOOM)}>&minus;</MapButton>
-          <MapButton label="Recentre the map" onClick={recentre}><RecentreSign /></MapButton>
+          <MapButton label="Recentre the map" onClick={() => glideTo(wholeMap())}><RecentreSign /></MapButton>
         </div>
       )}
     </div>

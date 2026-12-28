@@ -2,8 +2,9 @@
 // Cloud plugs in what needs its server (unlocking, reviews, comments, history, settling
 // overlaps) through DecisionExtras.
 import { useState, type ReactNode } from "react";
-import { displayName, shortDate, stageName } from "../people";
+import { displayName, shortDate } from "../people";
 import type { Decision } from "../map-types";
+import { StateTag, type StateOf } from "./state";
 
 export type Other = { id: string; title: string };
 
@@ -17,16 +18,15 @@ export type DecisionExtras = {
   actions?: (decision: Decision) => DecisionAction[];
 };
 
-type DecisionViewProps = { decision: Decision; extras?: DecisionExtras; onOpen: (decisionId: string) => void };
+type DecisionViewProps = { decision: Decision; stateOf: StateOf; extras?: DecisionExtras; onOpen: (decisionId: string) => void };
 
-export function DecisionView({ decision, extras = {}, onOpen }: DecisionViewProps) {
+export function DecisionView({ decision, stateOf, extras = {}, onOpen }: DecisionViewProps) {
   const details = { name: "Details", content: () => <Details decision={decision} /> };
-  const stage = stageName(decision.stage);
   return (
     <>
       <div>
         <h2 className="side-title">{decision.title}</h2>
-        <p className="facts-line">{[factsLine(decision), stage].filter(Boolean).join(" · ")}</p>
+        <FactsLine decision={decision} stateOf={stateOf} />
       </div>
       {decision.contradicts.map((other) => (
         <div key={other.id}>
@@ -40,13 +40,14 @@ export function DecisionView({ decision, extras = {}, onOpen }: DecisionViewProp
   );
 }
 
-export function factsLine(decision: Decision): string {
-  return [
-    displayName(decision.author),
-    shortDate(decision.updated),
-    decision.is_decree && "Decree",
-    decision.labels.includes("replaced") && "Replaced",
-  ].filter(Boolean).join(" · ");
+export function FactsLine({ decision, stateOf }: { decision: Decision; stateOf: StateOf }) {
+  const facts = [displayName(decision.author), shortDate(decision.updated), decision.labels.includes("replaced") && "Replaced"];
+  return (
+    <span className="facts-line">
+      <StateTag decision={decision} stateOf={stateOf} />
+      {facts.filter(Boolean).join(" · ")}
+    </span>
+  );
 }
 
 // One is open at a time, so the column stays short.
