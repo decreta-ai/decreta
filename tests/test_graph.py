@@ -261,7 +261,7 @@ def test_each_decision_carries_what_the_cloud_map_draws(project: Project) -> Non
     }
     assert [person["email"] for person in item["contributors"]] == ["bob@example.com"]
     assert item["agent_sessions"] == ["abc123"]
-    assert (item["comments"], item["reviews"], item["contradicts"]) == ([], [], [])
+    assert all(item[name] == [] for name in ("comments", "reviews", "work", "contradicts"))
     assert [(person["email"], person["decisions"]) for person in data["people"]] == [(ALICE, 1)]
 
 

@@ -119,6 +119,7 @@ select { width: auto; max-width: 100%; }
 .quiet-button { background: transparent; color: var(--text); border-color: var(--line-strong); }
 .post:hover, .message .button:hover { opacity: 0.88; }
 .quiet-button:hover { background: var(--surface); }
+.quiet-button[aria-pressed="true"] { background: var(--solid-bg); color: var(--solid-text); }
 .post:disabled, .quiet-button:disabled { opacity: 0.45; cursor: default; }
 
 /* A button that is only a sign: close, more, light or dark. */
@@ -133,7 +134,7 @@ select { width: auto; max-width: 100%; }
 .text-button:hover, .text-button[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 3px; }
 
 /* The map, beside the one column where everything is read. */
-.map-screen { flex: 1; min-height: 0; display: grid; grid-template-columns: 400px 1fr; }
+.map-screen { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 400px 1fr; }
 .side { border-right: 1px solid var(--line); overflow-y: auto; padding: 8px 24px 28px;
   display: flex; flex-direction: column; gap: 24px; outline: none; }
 /* The column scrolls; what is in it is never squashed to fit. */
@@ -160,7 +161,19 @@ select { width: auto; max-width: 100%; }
 .decision-body .link-button { display: inline; text-align: left; }
 .link-reasons { font-size: 13px; overflow-wrap: anywhere; }
 .decision-body { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.decision-actions { display: flex; flex-wrap: wrap; gap: 0 14px; margin-bottom: 8px; color: var(--muted); }
+/* Rows that open in place, one under the other. */
+.folds { border-top: 1px solid var(--line); }
+.folds section { border-bottom: 1px solid var(--line); }
+.fold { display: flex; align-items: center; gap: 8px; width: 100%; height: 48px; padding: 0; background: none; border: none;
+  color: inherit; font: 500 14px/1.2 var(--body); text-align: left; cursor: pointer; }
+/* The sign is not read out: the button already says whether it is open. */
+.fold::after { content: "+" / ""; margin-left: auto; font-size: 20px; font-weight: 400; color: var(--muted); }
+.fold[aria-expanded="true"]::after { content: "\2212" / ""; }
+.fold:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fold-count { color: var(--muted); font-weight: 400; }
+.fold-content { padding: 0 0 18px; }
+.fold-content .decisions li:last-child { border-bottom: none; }
+.fold-content .decisions li:first-child button { padding-top: 0; }
 .person { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .person-text { min-width: 0; }
 .person-name { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -182,9 +195,16 @@ select { width: auto; max-width: 100%; }
 .map-key li { display: flex; align-items: center; gap: 8px; }
 .map-key li::before { content: ""; width: 12px; height: 12px; border: 1px solid var(--text); border-radius: 50%;
   background: var(--state); }
-/* The background behind them, as the map runs underneath. */
-.map-controls { position: absolute; right: 24px; bottom: 24px; display: flex; gap: 8px; }
-.map-controls .icon-button:not(:hover) { background: var(--bg); }
+/* The background behind them, as the map or the list runs underneath. The switch keeps its place
+   whether the map is shown or not, so the controls leave it room. */
+.map-controls { position: absolute; right: 148px; bottom: 24px; display: flex; gap: 8px; }
+.map-switch { position: absolute; right: 24px; bottom: 24px; width: 116px; }
+.map-controls .icon-button:not(:hover), .map-switch:not(:hover) { background: var(--map); }
+/* With the map hidden, by choice or for want of room, the list has the whole window. */
+.map-screen:has(> .is-hidden) { grid-template-columns: 1fr; }
+:where(.map-screen:has(> .is-hidden)) > .side { padding: 8px max(24px, calc(50% - 320px)) 88px; border: none; }
+.map-screen:has(> .is-hidden) > .map-switch:not(:hover) { background: var(--bg); }
+.stage.is-hidden { display: none; }
 .recentre-sign { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .recentre-sign circle { fill: currentColor; stroke: none; }
 .canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
@@ -223,13 +243,25 @@ select { width: auto; max-width: 100%; }
   border-top: 1px solid rgba(21, 18, 31, 0.14); }
 .agents li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
 .session { font-family: var(--mono); font-size: 13px; }
-.history { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--muted);
-  display: flex; flex-direction: column; gap: 4px; }
-.comments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
-.comment-text { margin: 2px 0 0; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.work { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.work li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.work a { flex: 1; min-width: 0; overflow-wrap: anywhere; text-decoration: none; }
+.work a:hover { text-decoration: underline; }
+.work b { margin-right: 8px; font-weight: 500; }
+.work .text-button { width: 28px; font-size: 20px; line-height: 1; }
+.work small { display: block; font-size: 13px; color: var(--muted); }
+.comments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+/* Beside each comment, and beside the box for a new one, is the picture of who writes it. */
+.comments li, .new-comment { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 12px; }
+.comment-head { margin: 0; font-size: 13px; line-height: 28px; color: var(--muted); }
+.comment-head b { color: var(--text); font-size: 14px; font-weight: 500; margin-right: 8px; }
+.new-comment textarea { display: block; min-height: var(--control); height: var(--control); }
+.new-comment textarea:focus, .new-comment textarea:not(:placeholder-shown) { height: 88px; }
+.new-comment .avatar { margin-top: 6px; }
+.comment-text { margin: 0; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .comment-actions, .answer-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.review-request { margin-top: 0; }
-.review-request select { flex: 1 1 140px; }
+.in-fold { margin-top: 0; }
+.in-fold select, .in-fold .search { flex: 1 1 140px; }
 .error { margin-right: auto; color: var(--text); font-weight: 600; font-size: 13px; }
 .clash { border: 1px solid var(--line-strong); padding: 12px 14px; }
 .clash::before { content: "May overlap"; display: block; font-weight: 500; margin-bottom: 4px; }
@@ -252,10 +284,9 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
   font-family: var(--mono); font-size: 13px; white-space: pre-wrap; word-break: break-all; margin: 0 0 12px; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
-/* A narrow window has room for the list only. An empty map still says there is nothing yet. */
+/* A narrow window has room for the list only. */
 @media (max-width: 1000px) {
   .map-screen { grid-template-columns: 1fr; }
-  .stage:not(:has(.empty)) { display: none; }
   .side { padding: 8px max(24px, calc(50% - 320px)) 28px; border: none; }
 }
 

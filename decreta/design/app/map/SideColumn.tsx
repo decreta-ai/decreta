@@ -1,8 +1,9 @@
 // The side column: one place to read. It lists the decisions, then shows the topic or the
 // decision chosen, each with a way back. Shared by Decreta Cloud and decreta graph.
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isInFlight, plural } from "../people";
 import type { Answers, Concept, Decision, TeamMap } from "../map-types";
+import { choose, usePreferences } from "../preferences";
 import { isUnfiled } from "./concepts";
 import { DecisionView, type DecisionExtras } from "./DecisionView";
 import { FactsLine } from "./FactsLine";
@@ -11,8 +12,6 @@ import { SortBar, sorted, type Sort } from "./sort";
 import { countsByState, stateOfTopic, type StateOf } from "./state";
 
 const PHONE_WIDTH = 760;
-// As in app.css, where a window this narrow hides the map.
-const NO_MAP = window.matchMedia("(max-width: 1000px)");
 const FIRST_SHOWN = 5;
 
 type OpenDecision = (decisionId: string) => void;
@@ -27,6 +26,8 @@ type SideColumnProps = {
   decision: Decision | undefined;
   // Whether it was opened from another decision, which going back returns to.
   isFromDecision: boolean;
+  // The column then lists the topics too, in place of the map.
+  hasNoMap: boolean;
   extras?: DecisionExtras;
   top?: ReactNode;
   footer?: ReactNode;
@@ -36,37 +37,27 @@ type SideColumnProps = {
 };
 
 export function SideColumn(props: SideColumnProps) {
-  const { map, topic, decision, isFromDecision, stateOf, extras, onOpen, onBack } = props;
+  const { map, topic, decision, isFromDecision, hasNoMap, stateOf, extras, onOpen, onBack } = props;
   const [isShowingAll, setIsShowingAll] = useState(false);
   const [sort, setSort] = useState<Sort>({ by: "updated", isNewestFirst: true });
-  const hasNoMap = useHasNoMap();
+  const listsTopics = !usePreferences().lists_all && hasNoMap;
   const { column, rememberScroll } = useColumnFor(decision?.id ?? topic?.id ?? null);
   return (
     <aside className="side" ref={column} tabIndex={-1} aria-label="Decisions" onScroll={rememberScroll}>
       {(topic || decision) && (
         <button className="text-button back" type="button" onClick={onBack}>
-          {`← ${isFromDecision ? "Back" : topic && decision ? topic.name : hasNoMap ? "All topics" : "All decisions"}`}
+          {`← ${isFromDecision ? "Back" : topic && decision ? topic.name : listsTopics ? "All topics" : "All decisions"}`}
         </button>
       )}
       {decision ? <DecisionView key={decision.id} decision={decision} all={decisionsOn(map)} stateOf={stateOf} extras={extras} onOpen={onOpen} />
         : topic ? <TopicView {...props} topic={topic} sort={sort} onSort={setSort} />
-        : <AllDecisions {...props} sort={sort} onSort={setSort} hasNoMap={hasNoMap} isShowingAll={isShowingAll} onToggleAll={() => setIsShowingAll(!isShowingAll)} />}
+        : <AllDecisions {...props} sort={sort} onSort={setSort} listsTopics={listsTopics} isShowingAll={isShowingAll} onToggleAll={() => setIsShowingAll(!isShowingAll)} />}
     </aside>
   );
 }
 
 function decisionsOn(map: TeamMap): Decision[] {
   return map.concepts.flatMap((concept) => concept.decisions);
-}
-
-function useHasNoMap(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      NO_MAP.addEventListener("change", onChange);
-      return () => NO_MAP.removeEventListener("change", onChange);
-    },
-    () => NO_MAP.matches,
-  );
 }
 
 // A topic or decision opens at its top, and going back finds the list where it was left.
@@ -101,24 +92,25 @@ function useColumnFor(openId: string | null) {
 }
 
 type SortProps = { sort: Sort; onSort: (sort: Sort) => void };
-type AllDecisionsProps = SideColumnProps & SortProps & { hasNoMap: boolean; isShowingAll: boolean; onToggleAll: () => void };
+type AllDecisionsProps = SideColumnProps & SortProps & { listsTopics: boolean; isShowingAll: boolean; onToggleAll: () => void };
 
 function AllDecisions(props: AllDecisionsProps) {
-  const { map, search, shownAnswers, freshIds, stateOf, top, footer, onOpen, onOpenTopic, sort, onSort, hasNoMap, isShowingAll, onToggleAll } = props;
+  const { map, search, shownAnswers, freshIds, stateOf, top, footer, onOpen, onOpenTopic, sort, onSort, hasNoMap, listsTopics, isShowingAll, onToggleAll } = props;
   const all = sorted(decisionsOn(map), sort);
   const rows = { freshIds, stateOf, sort, onOpen };
   return (
     <>
       {top}
-      {all.length > 1 && (search.query || !hasNoMap) && <SortBar sort={sort} onSort={onSort} />}
+      {hasNoMap && !search.query && <ListChoice listsTopics={listsTopics} />}
+      {all.length > 1 && (search.query || !listsTopics) && <SortBar sort={sort} onSort={onSort} />}
       {search.query
         ? <Found all={all} search={search} answers={shownAnswers} {...rows} />
         : (
           <>
             <DecisionList label="Waiting for your review" decisions={all.filter((decision) => stateOf(decision) === "waiting")} {...rows} />
-            {hasNoMap
+            {listsTopics
               ? <Topics concepts={map.concepts} stateOf={stateOf} onOpenTopic={onOpenTopic} />
-              : <Decisions all={all} isShowingAll={isShowingAll} onToggleAll={onToggleAll} {...rows} />}
+              : <Decisions all={all} isShowingAll={hasNoMap || isShowingAll} onToggleAll={hasNoMap ? undefined : onToggleAll} {...rows} />}
           </>
         )}
       {footer}
@@ -126,10 +118,20 @@ function AllDecisions(props: AllDecisionsProps) {
   );
 }
 
+function ListChoice({ listsTopics }: { listsTopics: boolean }) {
+  return (
+    <div className="sort-bar" role="group" aria-label="What to list">
+      <button className="quiet-button" type="button" aria-pressed={listsTopics} onClick={() => choose({ lists_all: false })}>Topics</button>
+      <button className="quiet-button" type="button" aria-pressed={!listsTopics} onClick={() => choose({ lists_all: true })}>All decisions</button>
+    </div>
+  );
+}
+
 type RowProps = { freshIds: Set<string>; stateOf: StateOf; sort: Sort; onOpen: OpenDecision };
 type ListProps = RowProps & { all: Decision[] };
 
-type DecisionsProps = ListProps & { isShowingAll: boolean; onToggleAll: () => void };
+// Without `onToggleAll` there is nothing to fold away.
+type DecisionsProps = ListProps & { isShowingAll: boolean; onToggleAll?: () => void };
 
 // Each decision is listed once, so one waiting on the reader is not among the rest too.
 function Decisions({ all, isShowingAll, onToggleAll, ...rows }: DecisionsProps) {
@@ -137,7 +139,7 @@ function Decisions({ all, isShowingAll, onToggleAll, ...rows }: DecisionsProps) 
   return (
     <>
       <DecisionList label="Decisions" decisions={isShowingAll ? rest : rest.slice(0, FIRST_SHOWN)} {...rows} />
-      {rest.length > FIRST_SHOWN && (
+      {onToggleAll && rest.length > FIRST_SHOWN && (
         <button className="link-button" type="button" aria-expanded={isShowingAll} onClick={onToggleAll}>
           {isShowingAll ? "Show fewer" : `Show all ${rest.length}`}
         </button>
@@ -190,7 +192,9 @@ function Found({ all, search, answers, ...rows }: ListProps & { search: Search; 
 }
 
 function TopicView({ topic, freshIds, stateOf, sort, onSort, onOpen }: SideColumnProps & SortProps & { topic: Concept }) {
-  const decisions = sorted(topic.decisions, sort);
+  const all = sorted(topic.decisions, sort);
+  const waiting = all.filter((decision) => stateOf(decision) === "waiting");
+  const decisions = all.filter((decision) => !waiting.includes(decision));
   const rows = { freshIds, stateOf, sort, onOpen };
   return (
     <>
@@ -198,13 +202,14 @@ function TopicView({ topic, freshIds, stateOf, sort, onSort, onOpen }: SideColum
         <h2 className="side-title">{topic.name}</h2>
         {topic.summary && <p className="summary">{topic.summary}</p>}
       </div>
-      {decisions.length > 1 && <SortBar sort={sort} onSort={onSort} />}
+      {all.length > 1 && <SortBar sort={sort} onSort={onSort} />}
+      <DecisionList label="Waiting for your review" decisions={waiting} {...rows} />
       {isUnfiled(topic.id) ? (
         <>
           <DecisionList label="Not merged yet" decisions={decisions.filter((decision) => isInFlight(decision.stage))} {...rows} />
           <DecisionList label="Merged, needs a topic" decisions={decisions.filter((decision) => !isInFlight(decision.stage))} {...rows} />
         </>
-      ) : <DecisionList decisions={decisions} {...rows} />}
+      ) : <DecisionList label={waiting.length ? "Decisions" : undefined} decisions={decisions} {...rows} />}
     </>
   );
 }

@@ -1,17 +1,12 @@
-import { useState } from "react";
-import { currentTheme, setTheme } from "./theme";
+import { choose, usePreferences } from "./preferences";
 
 export function useThemeSwitch() {
-  const [theme, setShown] = useState(currentTheme);
+  const { theme } = usePreferences();
   const next = theme === "dark" ? "light" : "dark";
-  function switchTheme() {
-    setTheme(next);
-    setShown(next);
-  }
-  return { next, switchTheme };
+  return { next, switchTheme: () => choose({ theme: next }) };
 }
 
-// A circle, half filled; the choice is kept in this browser only.
+// A circle, half filled.
 export function ThemeSwitch() {
   const { next, switchTheme } = useThemeSwitch();
   return (

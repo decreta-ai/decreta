@@ -5,13 +5,13 @@ import { useState, type ReactNode } from "react";
 import { displayName } from "../people";
 import type { Decision } from "../map-types";
 import { FactsLine } from "./FactsLine";
-import { LinkedDecisions } from "./linked";
+import { LinkedDecisions, linkedTo } from "./linked";
 import type { StateOf } from "./state";
 
 export type Other = { id: string; title: string };
 
-// Something to do or see that waits behind a word under the decision.
-export type DecisionAction = { name: string; content: (close: () => void) => ReactNode };
+// Something to do or see that waits in a closed row under the decision.
+export type DecisionAction = { name: string; count?: number; content: (close: () => void) => ReactNode };
 
 export type DecisionExtras = {
   // Left out, an overlap shows a plain note.
@@ -29,8 +29,16 @@ type DecisionViewProps = {
 };
 
 export function DecisionView({ decision, all, stateOf, extras = {}, onOpen }: DecisionViewProps) {
-  const linked = { name: "Linked", content: () => <LinkedDecisions decision={decision} all={all} stateOf={stateOf} onOpen={onOpen} /> };
-  const details = { name: "Details", content: () => <Details decision={decision} /> };
+  const links = linkedTo(decision, all);
+  const actions = extras.actions?.(decision) ?? [];
+  if (links.length) {
+    actions.push({
+      name: "Linked decisions",
+      count: links.length,
+      content: () => <LinkedDecisions links={links} stateOf={stateOf} onOpen={onOpen} />,
+    });
+  }
+  actions.push({ name: "Details", content: () => <Details decision={decision} /> });
   return (
     <>
       <div>
@@ -44,7 +52,7 @@ export function DecisionView({ decision, all, stateOf, extras = {}, onOpen }: De
       ))}
       <p className="decision-body"><BodyText body={decision.body || "(no text)"} all={all} onOpen={onOpen} /></p>
       {extras.discussion?.(decision)}
-      <Actions actions={[...(extras.actions?.(decision) ?? []), linked, details]} />
+      <Actions actions={actions} />
     </>
   );
 }
@@ -62,26 +70,25 @@ function BodyText({ body, all, onOpen }: { body: string; all: Decision[]; onOpen
   });
 }
 
-// One is open at a time, so the column stays short.
+// One is open at a time, right under its own row, so the column stays short.
 function Actions({ actions }: { actions: DecisionAction[] }) {
   const [openName, setOpenName] = useState<string | null>(null);
-  const open = actions.find((action) => action.name === openName);
   return (
-    <div>
-      <div className="decision-actions">
-        {actions.map(({ name }) => (
+    <div className="folds">
+      {actions.map(({ name, count, content }) => (
+        <section key={name}>
           <button
-            key={name}
-            className="text-button"
+            className="fold"
             type="button"
             aria-expanded={name === openName}
             onClick={() => setOpenName(name === openName ? null : name)}
           >
             {name}
+            {count !== undefined && <span className="fold-count">{count}</span>}
           </button>
-        ))}
-      </div>
-      {open && <div key={open.name}>{open.content(() => setOpenName(null))}</div>}
+          {name === openName && <div className="fold-content">{content(() => setOpenName(null))}</div>}
+        </section>
+      ))}
     </div>
   );
 }

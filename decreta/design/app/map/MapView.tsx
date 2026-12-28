@@ -1,10 +1,11 @@
 // The side column and the map: everything below the header. Decreta Cloud and decreta graph
 // both draw it; Cloud adds live updates and what needs its server.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Answers, TeamMap } from "../map-types";
 import { conceptHolding, decisionWithId } from "./concepts";
 import { ConceptMap, type MapControls } from "./ConceptMap";
 import type { DecisionExtras } from "./DecisionView";
+import { choose, usePreferences } from "../preferences";
 import { matchesConcept, type Search } from "./matching";
 import { SideColumn } from "./SideColumn";
 import { statesOn } from "./state";
@@ -24,6 +25,8 @@ export type MapViewProps = {
   onArrived?: () => void;
 };
 
+// As in app.css, where a window this narrow has one column.
+const NARROW = window.matchMedia("(max-width: 1000px)");
 const NOTHING_FRESH = new Set<string>();
 
 export function MapView(props: MapViewProps) {
@@ -32,6 +35,10 @@ export function MapView(props: MapViewProps) {
   // The decision open, last, after those it was opened from.
   const [trail, setTrail] = useState<string[]>([]);
   const controls = useRef<MapControls>(null);
+  const isNarrow = useIsNarrow();
+  const { hides_map: hidesMap } = usePreferences();
+  // An empty map still says there is nothing yet.
+  const hasNoMap = map.concepts.length > 0 && (isNarrow || hidesMap);
   const stateOf = statesOn(map);
   const topic = map.concepts.find((concept) => concept.id === topicId);
   const decision = trail.length ? decisionWithId(map.concepts, trail[trail.length - 1]) : undefined;
@@ -75,6 +82,7 @@ export function MapView(props: MapViewProps) {
         topic={topic}
         decision={decision}
         isFromDecision={trail.length > 1}
+        hasNoMap={hasNoMap}
         extras={extras}
         top={top}
         footer={footer}
@@ -82,10 +90,25 @@ export function MapView(props: MapViewProps) {
         onOpenTopic={openTopic}
         onBack={() => (decision ? setTrail(trail.slice(0, -1)) : setTopicId(null))}
       />
-      <section className="stage">
+      <section className={hasNoMap ? "stage is-hidden" : "stage"}>
         <ConceptMap ref={controls} concepts={map.concepts} links={map.links} stateOf={stateOf} selectedId={selectedId} matchingIds={matchingIds} onSelect={openTopic} />
         {!map.concepts.length && <div className="empty">{empty}</div>}
       </section>
+      {map.concepts.length > 0 && !isNarrow && (
+        <button className="quiet-button map-switch" type="button" onClick={() => choose({ hides_map: !hidesMap })}>
+          {hidesMap ? "Show map" : "Hide map"}
+        </button>
+      )}
     </>
+  );
+}
+
+function useIsNarrow(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      NARROW.addEventListener("change", onChange);
+      return () => NARROW.removeEventListener("change", onChange);
+    },
+    () => NARROW.matches,
   );
 }

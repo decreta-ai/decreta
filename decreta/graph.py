@@ -129,6 +129,7 @@ def who_and_where(entry: Entry, stage: Stage, person: Callable[[str], Person]) -
         ],
         "comments": [],
         "reviews": [],
+        "work": [],
         "contradicts": [],
     }
 

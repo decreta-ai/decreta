@@ -25,6 +25,9 @@ export type Review = {
   answered_at: string | null;
 };
 
+// A pull request or Linear issue a decision is about. One with no id came with the decision's sources.
+export type WorkLink = { id: number | null; kind: "pull_request" | "issue"; url: string; name: string };
+
 // What a decision says about another; the page works out the other way round, and shared files.
 export type DecisionLink = { id: string; kind: "replaces" | "mentions" | "related" };
 
@@ -47,6 +50,7 @@ export type Decision = {
   agent_sessions: string[];
   comments: Comment[];
   reviews: Review[];
+  work: WorkLink[];
   links: DecisionLink[];
   contradicts: { id: string; title: string }[];
 };

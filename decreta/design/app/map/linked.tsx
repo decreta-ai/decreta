@@ -20,16 +20,20 @@ function reasonsBetween(decision: Decision, other: Decision): string[] {
   return [...new Set(reasons)];
 }
 
-type LinkedProps = { decision: Decision; all: Decision[]; stateOf: StateOf; onOpen: (decisionId: string) => void };
+type Linked = { other: Decision; reasons: string[] };
 
-export function LinkedDecisions({ decision, all, stateOf, onOpen }: LinkedProps) {
-  const linked = all.filter((other) => other.id !== decision.id)
+export function linkedTo(decision: Decision, all: Decision[]): Linked[] {
+  return all.filter((other) => other.id !== decision.id)
     .map((other) => ({ other, reasons: reasonsBetween(decision, other) }))
     .filter(({ reasons }) => reasons.length > 0);
-  if (!linked.length) return <p className="hint">Nothing is linked to this decision yet.</p>;
+}
+
+type LinkedDecisionsProps = { links: Linked[]; stateOf: StateOf; onOpen: (decisionId: string) => void };
+
+export function LinkedDecisions({ links, stateOf, onOpen }: LinkedDecisionsProps) {
   return (
     <ul className="decisions">
-      {linked.map(({ other, reasons }) => (
+      {links.map(({ other, reasons }) => (
         <li key={other.id}>
           <button type="button" onClick={() => onOpen(other.id)}>
             <span className="decision-title">{other.title}</span>

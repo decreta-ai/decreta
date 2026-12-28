@@ -7,7 +7,7 @@ import { Logo } from "./Logo";
 import type { TeamMap } from "./map-types";
 import { MapView } from "./map/MapView";
 import type { Search } from "./map/matching";
-import { applySavedTheme } from "./theme";
+import { applyPreferences } from "./preferences";
 import { ThemeSwitch } from "./ThemeSwitch";
 
 export type Snapshot = { project: string; written: string; map: TeamMap };
@@ -51,7 +51,7 @@ function Viewer({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
-applySavedTheme();
+applyPreferences();
 const data = document.getElementById("decreta-data")?.textContent ?? "null";
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
