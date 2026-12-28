@@ -236,7 +236,6 @@ def test_an_empty_graph_still_renders_a_valid_page(project: Project) -> None:
     assert data_in(html) == {
         "concepts": [],
         "links": [],
-        "in_flight": [],
         "people": [],
         "reviews_waiting_on_you": [],
     }
@@ -257,12 +256,10 @@ def test_each_decision_carries_what_the_cloud_map_draws(project: Project) -> Non
         "name": None,
         "github": None,
         "avatar": None,
-        "role": None,
     }
     assert [person["email"] for person in item["contributors"]] == ["bob@example.com"]
     assert item["agent_sessions"] == ["abc123"]
     assert all(item[name] == [] for name in ("comments", "reviews", "work", "contradicts"))
-    assert [(person["email"], person["decisions"]) for person in data["people"]] == [(ALICE, 1)]
 
 
 def test_the_page_loads_nothing_from_the_network(project: Project) -> None:

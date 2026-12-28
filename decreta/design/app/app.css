@@ -59,6 +59,7 @@
 /* Where a decision stands. The words beside each colour say the same. */
 .is-waiting { --state: var(--ink); --state-text: var(--paper); }
 .is-locked { --state: var(--clay); --state-text: var(--paper); }
+.is-unpushed { --state: var(--bg); --state-text: var(--text); }
 .is-unmerged { --state: var(--sand); --state-text: var(--ink); }
 .is-merged { --state: var(--paper); --state-text: var(--ink); }
 :root[data-theme="dark"] .is-waiting { --state: var(--mist); --state-text: var(--ink); }
@@ -110,6 +111,27 @@ select { width: auto; max-width: 100%; }
 .crumb select { max-width: 180px; }
 .crumb select:focus-visible { outline-offset: -2px; }
 
+/* One of several, or any number of them, and the drop-down that holds the second kind. */
+.choice { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 20px;
+  padding: 5px 0; cursor: pointer; }
+.choice input, .field .choice input { appearance: none; flex: none; display: grid; place-items: center; width: 16px; height: 16px;
+  padding: 0; margin: 2px 0 0; background: var(--bg); border: 1px solid var(--text); border-radius: 0; cursor: inherit; }
+.choice input[type="radio"] { border-radius: 50%; }
+.choice input:checked, .field .choice input:checked { background: var(--text); }
+.choice input[type="radio"]:checked::before { content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--bg); }
+.choice input[type="checkbox"]:checked::before { content: ""; width: 5px; height: 9px; margin-top: -2px;
+  border: solid var(--bg); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.multi-select { position: relative; }
+.none-chosen { color: var(--muted); }
+.multi-select-options { position: absolute; z-index: 2; left: 0; right: 0; top: calc(100% + 4px);
+  max-height: 260px; overflow-y: auto; padding: 6px 0; background: var(--panel-bg);
+  border: 1px solid var(--line-strong); }
+.multi-select-options .choice { padding: 8px 12px; color: var(--text); font-family: var(--body); }
+.multi-select-options .choice span { min-width: 0; overflow-wrap: anywhere; }
+.multi-select-options .choice:hover { background: var(--surface); }
+.multi-select-options .hint { padding: 6px 12px; }
+
 /* Buttons: Ink for the main action, an outline for the rest. */
 .post, .quiet-button, .message .button {
   display: inline-flex; align-items: center; justify-content: center; border-radius: 0; flex: none;
@@ -146,6 +168,17 @@ select { width: auto; max-width: 100%; }
 .summary { font-size: 15px; }
 .facts-line { display: block; font-size: 13px; }
 .hint { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0; }
+.search-row { display: flex; align-items: flex-start; gap: 8px; }
+.search-row > :first-child { flex: 1; }
+.options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 8px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); }
+/* The state and the person share a line; the rest have one each. */
+.options > :has(.sort-bar) { grid-column: 1 / -1; }
+.options select { width: 100%; }
+.options-button { position: relative; }
+/* A dot while a filter is leaving something out, even with the choices closed. */
+.is-filtering::after { content: ""; position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--clay); }
 .sort-bar { display: flex; gap: 8px; }
 .sort-bar > * { flex: 1; }
 .decisions { list-style: none; margin: 0; padding: 0; }
@@ -190,7 +223,8 @@ select { width: auto; max-width: 100%; }
 
 .stage { --bg: var(--map); position: relative; min-width: 0; min-height: 0; background: var(--bg); }
 .map-area { position: relative; height: 100%; }
-.map-key { position: absolute; left: 24px; bottom: 24px; display: flex; gap: 20px; margin: 0; padding: 0;
+/* It wraps before it would run under the controls. */
+.map-key { position: absolute; left: 24px; right: 248px; bottom: 24px; display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding: 0;
   list-style: none; font-size: 13px; line-height: var(--control); pointer-events: none; }
 .map-key li { display: flex; align-items: center; gap: 8px; }
 .map-key li::before { content: ""; width: 12px; height: 12px; border: 1px solid var(--text); border-radius: 50%;
@@ -211,9 +245,14 @@ select { width: auto; max-width: 100%; }
 .empty { position: absolute; inset: 0; display: flex; align-items: center;
   justify-content: center; font-size: 16px; text-align: center;
   padding: 24px; line-height: 1.5; pointer-events: none; }
+.empty p { margin: 0; }
 .empty .accent { font-size: 1.25em; }
 .concept { cursor: pointer; outline: none; }
 .concept-circle { fill: var(--state); stroke: var(--text); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+/* Dashed until its code is pushed. */
+.is-unpushed .concept-circle { stroke-dasharray: 5 4; }
+.topic-circle.is-unpushed, .chip.is-unpushed, .map-key .is-unpushed::before { border-style: dashed; }
+.chip.is-unpushed { border-color: var(--text); }
 .concept.near .concept-circle, .concept:hover .concept-circle { stroke-width: 2; }
 .concept:focus-visible .concept-circle { stroke-width: 4; }
 .concept.selected .concept-circle { stroke-width: 4; }
@@ -306,6 +345,9 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
   .map-screen { display: flex; flex-direction: column; }
   /* Tall enough for what was opened to scroll to the top of the screen. */
   .side { min-height: 100vh; overflow: visible; padding: 16px 16px 32px; }
+  /* With nothing on the map yet, what to do next is right under the column. */
+  .map-screen:not(:has(> .is-hidden)) > .side { min-height: 0; }
+  .stage { min-height: 50vh; }
   .page { overflow: visible; padding: 8px 12px 48px; }
   .page { padding-top: 24px; }
   .plan .price span { display: block; margin-top: 6px; }

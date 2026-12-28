@@ -7,7 +7,8 @@ import { choose, usePreferences } from "../preferences";
 import { isUnfiled } from "./concepts";
 import { DecisionView, type DecisionExtras } from "./DecisionView";
 import { FactsLine } from "./FactsLine";
-import { matchesDecision, type Search } from "./matching";
+import { FilterChoices, Option, OptionsButton, type Filter } from "./filter";
+import { matchesDecision, matchesName, type Search } from "./matching";
 import { SortBar, sorted, type Sort } from "./sort";
 import { countsByState, stateOfTopic, type StateOf } from "./state";
 
@@ -18,6 +19,10 @@ type OpenDecision = (decisionId: string) => void;
 
 type SideColumnProps = {
   map: TeamMap;
+  // The topics and decisions the filter keeps.
+  kept: Concept[];
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
   search: Search;
   shownAnswers: Answers | null;
   freshIds: Set<string>;
@@ -39,7 +44,9 @@ type SideColumnProps = {
 export function SideColumn(props: SideColumnProps) {
   const { map, topic, decision, isFromDecision, hasNoMap, stateOf, extras, onOpen, onBack } = props;
   const [isShowingAll, setIsShowingAll] = useState(false);
+  const [isChoosing, setIsChoosing] = useState(false);
   const [sort, setSort] = useState<Sort>({ by: "updated", isNewestFirst: true });
+  const options = { sort, onSort: setSort, isChoosing, onToggleChoosing: () => setIsChoosing(!isChoosing) };
   const listsTopics = !usePreferences().lists_all && hasNoMap;
   const { column, rememberScroll } = useColumnFor(decision?.id ?? topic?.id ?? null);
   return (
@@ -49,15 +56,15 @@ export function SideColumn(props: SideColumnProps) {
           {`← ${isFromDecision ? "Back" : topic && decision ? topic.name : listsTopics ? "All topics" : "All decisions"}`}
         </button>
       )}
-      {decision ? <DecisionView key={decision.id} decision={decision} all={decisionsOn(map)} stateOf={stateOf} extras={extras} onOpen={onOpen} />
-        : topic ? <TopicView {...props} topic={topic} sort={sort} onSort={setSort} />
-        : <AllDecisions {...props} sort={sort} onSort={setSort} listsTopics={listsTopics} isShowingAll={isShowingAll} onToggleAll={() => setIsShowingAll(!isShowingAll)} />}
+      {decision ? <DecisionView key={decision.id} decision={decision} all={decisionsIn(map.concepts)} stateOf={stateOf} extras={extras} onOpen={onOpen} />
+        : topic ? <TopicView {...props} {...options} topic={topic} />
+        : <AllDecisions {...props} {...options} listsTopics={listsTopics} isShowingAll={isShowingAll} onToggleAll={() => setIsShowingAll(!isShowingAll)} />}
     </aside>
   );
 }
 
-function decisionsOn(map: TeamMap): Decision[] {
-  return map.concepts.flatMap((concept) => concept.decisions);
+function decisionsIn(concepts: Concept[]): Decision[] {
+  return concepts.flatMap((concept) => concept.decisions);
 }
 
 // A topic or decision opens at its top, and going back finds the list where it was left.
@@ -91,25 +98,35 @@ function useColumnFor(openId: string | null) {
   return { column, rememberScroll };
 }
 
-type SortProps = { sort: Sort; onSort: (sort: Sort) => void };
-type AllDecisionsProps = SideColumnProps & SortProps & { listsTopics: boolean; isShowingAll: boolean; onToggleAll: () => void };
+type OptionProps = { sort: Sort; onSort: (sort: Sort) => void; isChoosing: boolean; onToggleChoosing: () => void };
+type AllDecisionsProps = SideColumnProps & OptionProps & { listsTopics: boolean; isShowingAll: boolean; onToggleAll: () => void };
 
 function AllDecisions(props: AllDecisionsProps) {
-  const { map, search, shownAnswers, freshIds, stateOf, top, footer, onOpen, onOpenTopic, sort, onSort, hasNoMap, listsTopics, isShowingAll, onToggleAll } = props;
-  const all = sorted(decisionsOn(map), sort);
+  const { map, kept, filter, onFilter, isChoosing, onToggleChoosing, search, shownAnswers, freshIds, stateOf, top, footer, onOpen, onOpenTopic, sort, onSort, hasNoMap, listsTopics, isShowingAll, onToggleAll } = props;
+  const everything = decisionsIn(map.concepts);
+  const all = sorted(decisionsIn(kept), sort);
   const rows = { freshIds, stateOf, sort, onOpen };
   return (
     <>
-      {top}
-      {hasNoMap && !search.query && <ListChoice listsTopics={listsTopics} />}
-      {all.length > 1 && (search.query || !listsTopics) && <SortBar sort={sort} onSort={onSort} />}
+      <div className="search-row">
+        {top}
+        {everything.length > 1 && <OptionsButton isOpen={isChoosing} filter={filter} onToggle={onToggleChoosing} />}
+      </div>
+      {isChoosing && everything.length > 1 && (
+        <div className="options">
+          {hasNoMap && !search.query && <ListChoice listsTopics={listsTopics} />}
+          <FilterChoices all={everything} stateOf={stateOf} filter={filter} onFilter={onFilter} />
+          {(search.query || !listsTopics) && <SortBar sort={sort} onSort={onSort} />}
+        </div>
+      )}
       {search.query
-        ? <Found all={all} search={search} answers={shownAnswers} {...rows} />
+        ? <Found all={all} topics={hasNoMap ? kept : []} search={search} answers={shownAnswers} onOpenTopic={onOpenTopic} {...rows} />
+        : !all.length && everything.length ? <NothingKept />
         : (
           <>
             <DecisionList label="Waiting for your review" decisions={all.filter((decision) => stateOf(decision) === "waiting")} {...rows} />
             {listsTopics
-              ? <Topics concepts={map.concepts} stateOf={stateOf} onOpenTopic={onOpenTopic} />
+              ? <Topics concepts={kept} stateOf={stateOf} onOpenTopic={onOpenTopic} />
               : <Decisions all={all} isShowingAll={hasNoMap || isShowingAll} onToggleAll={hasNoMap ? undefined : onToggleAll} {...rows} />}
           </>
         )}
@@ -118,12 +135,18 @@ function AllDecisions(props: AllDecisionsProps) {
   );
 }
 
+function NothingKept() {
+  return <p className="hint">No decision fits these choices.</p>;
+}
+
 function ListChoice({ listsTopics }: { listsTopics: boolean }) {
   return (
-    <div className="sort-bar" role="group" aria-label="What to list">
-      <button className="quiet-button" type="button" aria-pressed={listsTopics} onClick={() => choose({ lists_all: false })}>Topics</button>
-      <button className="quiet-button" type="button" aria-pressed={!listsTopics} onClick={() => choose({ lists_all: true })}>All decisions</button>
-    </div>
+    <Option name="List">
+      <div className="sort-bar" role="group" aria-label="List">
+        <button className="quiet-button" type="button" aria-pressed={listsTopics} onClick={() => choose({ lists_all: false })}>Topics</button>
+        <button className="quiet-button" type="button" aria-pressed={!listsTopics} onClick={() => choose({ lists_all: true })}>All decisions</button>
+      </div>
+    </Option>
   );
 }
 
@@ -176,33 +199,47 @@ function Topics({ concepts, stateOf, onOpenTopic }: TopicsProps) {
   );
 }
 
-function Found({ all, search, answers, ...rows }: ListProps & { search: Search; answers: Answers | null }) {
+// `topics` can be found by name too, where there is no map to find them on.
+type FoundProps = ListProps & { topics: Concept[]; search: Search; answers: Answers | null; onOpenTopic: (topicId: string) => void };
+
+function Found({ all, topics, search, answers, onOpenTopic, ...rows }: FoundProps) {
   const answering = (answers?.ids ?? []).map((id) => all.find((decision) => decision.id === id)).filter((found) => !!found);
   const matching = all.filter((decision) => matchesDecision(decision, search) && !answering.includes(decision));
+  const named = topics.filter((topic) => matchesName(topic, search));
   const isAsking = !!answers && !answers.ids && !answers.error;
   return (
     <>
       {isAsking && <p className="hint">Asking&hellip;</p>}
       {answers?.error && <p className="hint">{answers.error}</p>}
       <DecisionList label="Answers" decisions={answering} {...rows} />
+      <Topics concepts={named} stateOf={rows.stateOf} onOpenTopic={onOpenTopic} />
       <DecisionList label="Matching your words" decisions={matching} {...rows} />
-      {!isAsking && !answering.length && !matching.length && <p className="hint">No decision matches that.</p>}
+      {!isAsking && !answering.length && !named.length && !matching.length && <p className="hint">Nothing matches that.</p>}
     </>
   );
 }
 
-function TopicView({ topic, freshIds, stateOf, sort, onSort, onOpen }: SideColumnProps & SortProps & { topic: Concept }) {
-  const all = sorted(topic.decisions, sort);
+function TopicView({ map, topic, kept, filter, onFilter, freshIds, stateOf, sort, onSort, isChoosing, onToggleChoosing, onOpen }: SideColumnProps & OptionProps & { topic: Concept }) {
+  const all = sorted(kept.find((concept) => concept.id === topic.id)?.decisions ?? [], sort);
   const waiting = all.filter((decision) => stateOf(decision) === "waiting");
   const decisions = all.filter((decision) => !waiting.includes(decision));
   const rows = { freshIds, stateOf, sort, onOpen };
   return (
     <>
       <div>
-        <h2 className="side-title">{topic.name}</h2>
+        <div className="search-row">
+          <h2 className="side-title">{topic.name}</h2>
+          {topic.decisions.length > 1 && <OptionsButton isOpen={isChoosing} filter={filter} onToggle={onToggleChoosing} />}
+        </div>
         {topic.summary && <p className="summary">{topic.summary}</p>}
       </div>
-      {all.length > 1 && <SortBar sort={sort} onSort={onSort} />}
+      {isChoosing && topic.decisions.length > 1 && (
+        <div className="options">
+          <FilterChoices all={decisionsIn(map.concepts)} stateOf={stateOf} filter={filter} onFilter={onFilter} />
+          <SortBar sort={sort} onSort={onSort} />
+        </div>
+      )}
+      {!all.length && <NothingKept />}
       <DecisionList label="Waiting for your review" decisions={waiting} {...rows} />
       {isUnfiled(topic.id) ? (
         <>

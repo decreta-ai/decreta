@@ -34,18 +34,9 @@ export function PersonRow({ person }: { person: Person }) {
   );
 }
 
-const STAGE_NAMES: Record<string, string> = {
-  local: "Not pushed yet",
-  in_progress: "Not pushed yet",
-  proposed: "Not merged yet",
-};
-
+// Its code is not in main yet.
 export function isInFlight(stage: string): boolean {
-  return stage in STAGE_NAMES;
-}
-
-export function stageName(stage: string): string | undefined {
-  return STAGE_NAMES[stage];
+  return ["local", "in_progress", "proposed"].includes(stage);
 }
 
 // The year is only said when it is not this one.

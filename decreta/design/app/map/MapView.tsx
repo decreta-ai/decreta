@@ -5,6 +5,7 @@ import type { Answers, TeamMap } from "../map-types";
 import { conceptHolding, decisionWithId } from "./concepts";
 import { ConceptMap, type MapControls } from "./ConceptMap";
 import type { DecisionExtras } from "./DecisionView";
+import { NO_FILTER, passes } from "./filter";
 import { choose, usePreferences } from "../preferences";
 import { matchesConcept, type Search } from "./matching";
 import { SideColumn } from "./SideColumn";
@@ -39,11 +40,16 @@ export function MapView(props: MapViewProps) {
   const { hides_map: hidesMap } = usePreferences();
   // An empty map still says there is nothing yet.
   const hasNoMap = map.concepts.length > 0 && (isNarrow || hidesMap);
+  const [filter, setFilter] = useState(NO_FILTER);
   const stateOf = statesOn(map);
+  // Each topic with only the decisions the filter keeps, and only topics that still have some.
+  const kept = map.concepts
+    .map((concept) => ({ ...concept, decisions: concept.decisions.filter((each) => passes(each, filter, stateOf)) }))
+    .filter((concept) => concept.decisions.length > 0);
   const topic = map.concepts.find((concept) => concept.id === topicId);
   const decision = trail.length ? decisionWithId(map.concepts, trail[trail.length - 1]) : undefined;
   const selectedId = decision ? conceptHolding(map.concepts, decision.id)!.id : topic?.id ?? null;
-  const matchingIds = new Set(map.concepts.filter((concept) => matchesConcept(concept, search)).map((concept) => concept.id));
+  const matchingIds = new Set(kept.filter((concept) => matchesConcept(concept, search)).map((concept) => concept.id));
 
   function openTopic(id: string | null) {
     setTopicId(id);
@@ -75,6 +81,9 @@ export function MapView(props: MapViewProps) {
     <>
       <SideColumn
         map={map}
+        kept={kept}
+        filter={filter}
+        onFilter={setFilter}
         search={search}
         shownAnswers={shownAnswers}
         freshIds={freshIds}
@@ -92,7 +101,7 @@ export function MapView(props: MapViewProps) {
       />
       <section className={hasNoMap ? "stage is-hidden" : "stage"}>
         <ConceptMap ref={controls} concepts={map.concepts} links={map.links} stateOf={stateOf} selectedId={selectedId} matchingIds={matchingIds} onSelect={openTopic} />
-        {!map.concepts.length && <div className="empty">{empty}</div>}
+        {!map.concepts.length && <div className="empty"><p>{empty}</p></div>}
       </section>
       {map.concepts.length > 0 && !isNarrow && (
         <MapSwitch hidesMap={hidesMap} />

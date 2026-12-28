@@ -38,7 +38,6 @@ Link = dict[str, object]
 Person = dict[str, str | None]
 
 AGENT_SESSION = "claude-session:"
-IN_FLIGHT: tuple[Stage, ...] = ("local", "in_progress", "proposed")
 
 BUILT = resources.files("decreta.design").joinpath("map-build")
 # Nothing is fetched: the script, styles, fonts and data are all in the page.
@@ -95,19 +94,17 @@ def map_data(project: Project, reader: Reader, visible: list[Entry]) -> dict[str
         for item in cast(list[dict[str, object]], concept["decisions"]):
             entry = by_id[str(item["id"])]
             item.update(who_and_where(entry, stage_for(entry), person_named))
-    current = [entry for entry in decisions if entry.id in current_ids]
     return {
         "concepts": concepts,
         "links": links_between(decisions, concept_of),
-        "in_flight": branches_in_flight(current, stage_for, person_named, concept_of),
-        "people": people_with_counts(current, stage_for, person_named),
+        "people": [],
         "reviews_waiting_on_you": [],
     }
 
 
 def person_named(email: str) -> Person:
     """On this machine a person is only their email; Cloud adds their name and picture."""
-    return {"email": email, "name": None, "github": None, "avatar": None, "role": None}
+    return {"email": email, "name": None, "github": None, "avatar": None}
 
 
 def who_and_where(entry: Entry, stage: Stage, person: Callable[[str], Person]) -> dict[str, object]:
@@ -132,49 +129,6 @@ def who_and_where(entry: Entry, stage: Stage, person: Callable[[str], Person]) -
         "work": [],
         "contradicts": [],
     }
-
-
-def branches_in_flight(
-    decisions: list[Entry],
-    stage_for: Callable[[Entry], Stage],
-    person: Callable[[str], Person],
-    concept_of: dict[str, str],
-) -> list[dict[str, object]]:
-    """Each branch with decisions not yet merged, most recently active first."""
-    branches: dict[tuple[str, str], list[Entry]] = {}
-    for entry in sorted(decisions, key=lambda entry: entry.updated_at, reverse=True):
-        if stage_for(entry) in IN_FLIGHT and entry.branch:
-            branches.setdefault((entry.author, entry.branch), []).append(entry)
-    return [
-        {
-            "author": person(author),
-            "branch": branch,
-            "stage": stage_for(entries[0]),
-            "decisions": [
-                {"id": entry.id, "title": entry.title, "concept": concept_of[entry.id]}
-                for entry in entries
-            ],
-        }
-        for (author, branch), entries in branches.items()
-    ]
-
-
-def people_with_counts(
-    decisions: list[Entry], stage_for: Callable[[Entry], Stage], person: Callable[[str], Person]
-) -> list[dict[str, object]]:
-    """Everyone who made a current decision, most decisions first."""
-    made = Counter(entry.author for entry in decisions)
-    return [
-        {
-            **person(email),
-            "id": number,
-            "decisions": count,
-            "in_flight": sum(
-                1 for entry in decisions if entry.author == email and stage_for(entry) in IN_FLIGHT
-            ),
-        }
-        for number, (email, count) in enumerate(made.most_common(), start=1)
-    ]
 
 
 def escaped_for_a_script_tag(data: str) -> str:

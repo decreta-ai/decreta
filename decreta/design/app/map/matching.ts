@@ -22,7 +22,11 @@ export function matchesDecision(decision: Decision, search: Search): boolean {
     hasQuery(decision.branch, query) || isAnswer(decision.id, search);
 }
 
+export function matchesName(concept: Concept, { query }: Search): boolean {
+  return hasQuery(concept.name, query);
+}
+
 export function matchesConcept(concept: Concept, search: Search): boolean {
-  return !search.query || hasQuery(concept.name, search.query) ||
+  return !search.query || matchesName(concept, search) ||
     concept.decisions.some((decision) => matchesDecision(decision, search));
 }
