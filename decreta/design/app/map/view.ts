@@ -27,6 +27,12 @@ export function fittedView(nodes: Node[], width: number, height: number): View {
   };
 }
 
+export function isInView(node: Node, view: View, width: number, height: number): boolean {
+  const x = node.x * view.scale + view.x, y = node.y * view.scale + view.y;
+  const radius = node.radius * view.scale;
+  return x >= radius && x <= width - radius && y >= radius && y <= height - radius;
+}
+
 export function viewCentredOn(node: Node, view: View, width: number, height: number): View {
   return { ...view, x: width / 2 - node.x * view.scale, y: height / 2 - node.y * view.scale };
 }

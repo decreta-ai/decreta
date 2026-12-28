@@ -1,11 +1,10 @@
-// The side column, the map and the open topic's panel: the whole map below the header.
-// Decreta Cloud and decreta graph both draw it; Cloud adds live updates, its own panel
-// extras and a footer button.
+// The side column and the map: everything below the header. Decreta Cloud and decreta graph
+// both draw it; Cloud adds live updates and what needs its server.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Answers, TeamMap } from "../map-types";
-import { conceptHolding } from "./concepts";
+import { conceptHolding, decisionWithId } from "./concepts";
 import { ConceptMap, type MapControls } from "./ConceptMap";
-import { DecisionPanel, type PanelActions, type PanelExtras } from "./DecisionPanel";
+import type { DecisionExtras } from "./DecisionView";
 import { matchesConcept, type Search } from "./matching";
 import { SideColumn } from "./SideColumn";
 
@@ -15,9 +14,9 @@ export type MapViewProps = {
   shownAnswers: Answers | null;
   empty: ReactNode;
   freshIds?: Set<string>;
-  extras?: PanelExtras;
+  extras?: DecisionExtras;
+  // Shown above and below the list of decisions: the search box, then a note.
   footer?: ReactNode;
-  // Shown at the top of the side column: the search box.
   top?: ReactNode;
   // A decision to open once the map holds it, such as one just recorded.
   awaitedId?: string | null;
@@ -28,31 +27,26 @@ const NOTHING_FRESH = new Set<string>();
 
 export function MapView(props: MapViewProps) {
   const { map, search, shownAnswers, empty, freshIds = NOTHING_FRESH, extras, footer, top, awaitedId, onArrived } = props;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const [topicId, setTopicId] = useState<string | null>(null);
+  const [decisionId, setDecisionId] = useState<string | null>(null);
   const controls = useRef<MapControls>(null);
-  const selected = map.concepts.find((concept) => concept.id === selectedId);
-  const matching = map.concepts.filter((concept) => matchesConcept(concept, search));
-  const matchingIds = new Set(matching.map((concept) => concept.id));
+  const topic = map.concepts.find((concept) => concept.id === topicId);
+  const decision = decisionId ? decisionWithId(map.concepts, decisionId) : undefined;
+  const selectedId = decision ? conceptHolding(map.concepts, decision.id)!.id : topic?.id ?? null;
+  const matchingIds = new Set(map.concepts.filter((concept) => matchesConcept(concept, search)).map((concept) => concept.id));
 
-  function showConcept(conceptId: string) {
-    controls.current?.focusOn(conceptId);
-    setSelectedId(conceptId);
+  function openTopic(id: string | null) {
+    setTopicId(id);
+    setDecisionId(null);
   }
 
-  function openDecision(decisionId: string) {
-    const concept = conceptHolding(map.concepts, decisionId);
-    if (!concept) return;
-    setOpenIds((open) => new Set(open).add(decisionId));
-    showConcept(concept.id);
-  }
-
-  function toggle(decisionId: string) {
-    setOpenIds((open) => {
-      const next = new Set(open);
-      if (!next.delete(decisionId)) next.add(decisionId);
-      return next;
-    });
+  // Going back leads to the topic only when the decision was opened from it.
+  function openDecision(id: string) {
+    const holding = conceptHolding(map.concepts, id);
+    if (!holding) return;
+    if (holding.id !== topicId) setTopicId(null);
+    setDecisionId(id);
+    controls.current?.show(holding.id);
   }
 
   useEffect(() => {
@@ -61,35 +55,24 @@ export function MapView(props: MapViewProps) {
     onArrived?.();
   }, [awaitedId, map]);
 
-  const actions: PanelActions = { openDecision, showConcept, isOpen: (id) => openIds.has(id), toggle };
-
   return (
     <>
       <SideColumn
         map={map}
         search={search}
         shownAnswers={shownAnswers}
-        onOpen={openDecision}
-        isOpen={(id) => openIds.has(id) && !!selected?.decisions.some((decision) => decision.id === id)}
-        selected={selected}
-        footer={footer}
+        freshIds={freshIds}
+        topic={topic}
+        decision={decision}
+        extras={extras}
         top={top}
+        footer={footer}
+        onOpen={openDecision}
+        onBack={() => (decision ? setDecisionId(null) : setTopicId(null))}
       />
       <section className="stage">
-        <ConceptMap ref={controls} concepts={map.concepts} links={map.links} selectedId={selectedId} matchingIds={matchingIds} onSelect={setSelectedId} />
+        <ConceptMap ref={controls} concepts={map.concepts} links={map.links} selectedId={selectedId} matchingIds={matchingIds} onSelect={openTopic} />
         {!map.concepts.length && <div className="empty">{empty}</div>}
-        {selected && (
-          <DecisionPanel
-            concept={selected}
-            concepts={map.concepts}
-            links={map.links}
-            search={search}
-            freshIds={freshIds}
-            actions={actions}
-            extras={extras}
-            onClose={() => setSelectedId(null)}
-          />
-        )}
       </section>
     </>
   );

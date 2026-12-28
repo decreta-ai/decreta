@@ -1,13 +1,14 @@
 // The map: one circle per concept, a line where their decisions link. React draws the
 // shapes; their positions move every frame, so those are written straight to the elements.
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type Ref } from "react";
-import { isInFlight } from "../people";
+import { plural } from "../people";
 import type { Concept, Link } from "../map-types";
-import { isUnfiled, linksTouching, reasonsText } from "./concepts";
+import { linksTouching, reasonsText } from "./concepts";
 import { emptySimulation, placeConcepts, radiusOf, reheat, settle, SETTLED_ALPHA, tick, type Node } from "./layout";
-import { fittedView, transformOf, viewCentredOn, zoomedView, type View } from "./view";
+import { fittedView, isInView, transformOf, viewCentredOn, zoomedView, type View } from "./view";
 
-export type MapControls = { focusOn: (conceptId: string) => void };
+// Moves the map only when the topic is out of view.
+export type MapControls = { show: (conceptId: string) => void };
 
 type ConceptMapProps = {
   concepts: Concept[];
@@ -20,9 +21,6 @@ type ConceptMapProps = {
 
 // A press that moves only a few pixels is still a click.
 const CLICK_SLOP = 4;
-const PHONE_WIDTH = 760;
-// As wide as .panel in app.css.
-const PANEL_ROOM = 460;
 const WHEEL_ZOOM = 1.1;
 const BUTTON_ZOOM = 1.4;
 
@@ -53,21 +51,15 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
     simulation.current.height = svg.current?.clientHeight || 600;
   }
 
-  // An open panel covers the right of the map, except on a phone, where it lies over the page.
-  function roomBeside(isPanelOpen: boolean) {
+  function zoomBy(factor: number) {
     measure();
     const { width, height } = simulation.current;
-    const isCovered = isPanelOpen && window.innerWidth > PHONE_WIDTH;
-    return { width: isCovered ? width - PANEL_ROOM : width, height };
-  }
-
-  function zoomBy(factor: number) {
-    const { width, height } = roomBeside(isSelectedShown);
     showView(zoomedView(view.current, width / 2, height / 2, factor));
   }
 
   function recentre() {
-    const { width, height } = roomBeside(isSelectedShown);
+    measure();
+    const { width, height } = simulation.current;
     showView(fittedView(simulation.current.nodes, width, height));
   }
 
@@ -156,11 +148,12 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
   }, []);
 
   useImperativeHandle(ref, () => ({
-    focusOn(conceptId: string) {
+    show(conceptId: string) {
       const node = simulation.current.byId.get(conceptId);
       if (!node) return;
-      const { width, height } = roomBeside(true);
-      showView(viewCentredOn(node, view.current, width, height));
+      measure();
+      const { width, height } = simulation.current;
+      if (!isInView(node, view.current, width, height)) showView(viewCentredOn(node, view.current, width, height));
     },
   }), []);
 
@@ -211,11 +204,10 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
           ))}
           {concepts.map((concept) => {
             const radius = radiusOf(concept);
-            const inFlight = concept.decisions.filter((decision) => isInFlight(decision.stage)).length;
             const hasDecree = concept.decisions.some((decision) => decision.is_decree);
             const classes = [
               "concept", near.has(concept.id) && "near", !matchingIds.has(concept.id) && "dim",
-              concept.id === selectedId && "selected", isUnfiled(concept.id) && "unfiled",
+              concept.id === selectedId && "selected",
             ];
             return (
               <g
@@ -225,6 +217,14 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
                   return () => { conceptElements.current.delete(concept.id); };
                 }}
                 className={classes.filter(Boolean).join(" ")}
+                role="button"
+                tabIndex={0}
+                aria-label={`${concept.name}, ${plural(concept.decisions.length, "decision")}`}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  onSelect(concept.id);
+                }}
                 onPointerDown={(event) => {
                   event.stopPropagation();
                   startPress(event, simulation.current.byId.get(concept.id) ?? null);
@@ -234,19 +234,17 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
                 onPointerEnter={() => setHoveredId(concept.id)}
                 onPointerLeave={() => setHoveredId(null)}
               >
-                {inFlight > 0 && <circle className="in-flight-ring" r={radius + 8} />}
                 <circle className="concept-circle" r={radius} />
                 {hasDecree && <circle className="decree-dot" cx={radius * Math.SQRT1_2} cy={-radius * Math.SQRT1_2} r={5} />}
                 <text className="concept-count">{concept.decisions.length}</text>
                 <Label className="concept-name" y={radius + 26} text={concept.name} />
-                {inFlight > 0 && <Label className="concept-flight" y={radius + 44} text={`${inFlight} in flight`} />}
               </g>
             );
           })}
         </g>
       </svg>
       {concepts.length > 0 && (
-        <div className={isSelectedShown ? "map-controls beside-panel" : "map-controls"}>
+        <div className="map-controls">
           <MapButton label="Zoom in" onClick={() => zoomBy(BUTTON_ZOOM)}>+</MapButton>
           <MapButton label="Zoom out" onClick={() => zoomBy(1 / BUTTON_ZOOM)}>&minus;</MapButton>
           <MapButton label="Recentre the map" onClick={recentre}><RecentreSign /></MapButton>

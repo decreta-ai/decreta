@@ -21,10 +21,6 @@ export function linksTouching(conceptId: string, links: Link[]): Link[] {
   return links.filter((link) => link.from === conceptId || link.to === conceptId);
 }
 
-export function otherEnd(link: Link, conceptId: string): string {
-  return link.from === conceptId ? link.to : link.from;
-}
-
 export function conceptHolding(concepts: Concept[], decisionId: string): Concept | undefined {
   return concepts.find((concept) => concept.decisions.some((decision) => decision.id === decisionId));
 }

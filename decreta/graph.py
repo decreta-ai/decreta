@@ -236,7 +236,7 @@ def concepts_for(
         item = decision_item(entry, stage_for, entry.id in current_ids)
         members.setdefault(concept_of[entry.id], []).append(item)
     named = [(topic.id, topic.title, topic.body.strip()) for topic in topics]
-    unfiled_summary = "Decisions in no topic yet; run decreta topics to file them."
+    unfiled_summary = "Decisions that are not in a topic yet."
     named.append((UNFILED, "Unfiled", unfiled_summary))
     concepts: list[Concept] = [
         {"id": concept_id, "name": name, "summary": summary, "decisions": members[concept_id]}

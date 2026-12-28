@@ -1,6 +1,6 @@
 // What the search box keeps in view: typing filters by words; an answered question also
 // keeps the decisions Claude said answer it.
-import type { Answers, Concept, Decision, Flight, Person } from "../map-types";
+import type { Answers, Concept, Decision, Person } from "../map-types";
 
 export type Search = { query: string; answers: Answers | null };
 
@@ -25,10 +25,4 @@ export function matchesDecision(decision: Decision, search: Search): boolean {
 export function matchesConcept(concept: Concept, search: Search): boolean {
   return !search.query || hasQuery(concept.name, search.query) ||
     concept.decisions.some((decision) => matchesDecision(decision, search));
-}
-
-export function matchesBranch(flight: Flight, search: Search): boolean {
-  const { query } = search;
-  return !query || hasQuery(flight.branch, query) || matchesPerson(flight.author, query) ||
-    flight.decisions.some((decision) => hasQuery(decision.title, query) || isAnswer(decision.id, search));
 }
