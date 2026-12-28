@@ -7,7 +7,7 @@ import { choose, usePreferences } from "../preferences";
 import { isUnfiled } from "./concepts";
 import { DecisionView, type DecisionExtras } from "./DecisionView";
 import { FactsLine } from "./FactsLine";
-import { FilterChoices, Option, OptionsButton, type Filter } from "./filter";
+import { FilterChoices, Option, OptionsButton, isFiltering, type Filter } from "./filter";
 import { matchesDecision, matchesName, type Search } from "./matching";
 import { SortBar, sorted, type Sort } from "./sort";
 import { countsByState, stateOfTopic, type StateOf } from "./state";
@@ -224,16 +224,18 @@ function TopicView({ map, topic, kept, filter, onFilter, freshIds, stateOf, sort
   const waiting = all.filter((decision) => stateOf(decision) === "waiting");
   const decisions = all.filter((decision) => !waiting.includes(decision));
   const rows = { freshIds, stateOf, sort, onOpen };
+  // With one decision there is nothing to choose, unless a filter is hiding it.
+  const hasOptions = topic.decisions.length > 1 || isFiltering(filter);
   return (
     <>
       <div>
         <div className="search-row">
           <h2 className="side-title">{topic.name}</h2>
-          {topic.decisions.length > 1 && <OptionsButton isOpen={isChoosing} filter={filter} onToggle={onToggleChoosing} />}
+          {hasOptions && <OptionsButton isOpen={isChoosing} filter={filter} onToggle={onToggleChoosing} />}
         </div>
         {topic.summary && <p className="summary">{topic.summary}</p>}
       </div>
-      {isChoosing && topic.decisions.length > 1 && (
+      {isChoosing && hasOptions && (
         <div className="options">
           <FilterChoices all={decisionsIn(map.concepts)} stateOf={stateOf} filter={filter} onFilter={onFilter} />
           <SortBar sort={sort} onSort={onSort} />

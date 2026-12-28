@@ -10,6 +10,10 @@ import { STATES, stateName, type State, type StateOf } from "./state";
 export type Filter = { states: State[]; authors: string[] };
 export const NO_FILTER: Filter = { states: [], authors: [] };
 
+export function isFiltering(filter: Filter): boolean {
+  return filter.states.length > 0 || filter.authors.length > 0;
+}
+
 export function passes(decision: Decision, filter: Filter, stateOf: StateOf): boolean {
   return (!filter.states.length || filter.states.includes(stateOf(decision))) && (!filter.authors.length || filter.authors.includes(decision.author.email));
 }
@@ -20,7 +24,8 @@ export function FilterChoices({ all, stateOf, filter, onFilter }: FilterChoicesP
   const states = new Set(all.map(stateOf));
   const names = new Map(all.map(({ author }) => [author.email, displayName(author)]));
   const nameOf = (email: string) => names.get(email) ?? email;
-  const authors = [...names.keys()].sort((one, other) => nameOf(one).localeCompare(nameOf(other)));
+  // One chosen stays listed after their last decision leaves the map, so they can be unticked.
+  const authors = [...new Set([...names.keys(), ...filter.authors])].sort((one, other) => nameOf(one).localeCompare(nameOf(other)));
   return (
     <>
       <Option name="State">
@@ -52,11 +57,11 @@ export function FilterChoices({ all, stateOf, filter, onFilter }: FilterChoicesP
 type OptionsButtonProps = { isOpen: boolean; filter: Filter; onToggle: () => void };
 
 export function OptionsButton({ isOpen, filter, onToggle }: OptionsButtonProps) {
-  const isFiltering = filter.states.length > 0 || filter.authors.length > 0;
-  const label = isFiltering ? "Filter and sort, some decisions are left out" : "Filter and sort";
+  const isOn = isFiltering(filter);
+  const label = isOn ? "Filter and sort, some decisions are left out" : "Filter and sort";
   return (
     <button
-      className={isFiltering ? "icon-button options-button is-filtering" : "icon-button options-button"}
+      className={isOn ? "icon-button options-button is-filtering" : "icon-button options-button"}
       type="button"
       aria-label={label}
       aria-expanded={isOpen}
