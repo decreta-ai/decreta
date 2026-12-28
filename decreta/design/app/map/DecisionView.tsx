@@ -2,9 +2,11 @@
 // Cloud plugs in what needs its server (unlocking, reviews, comments, history, settling
 // overlaps) through DecisionExtras.
 import { useState, type ReactNode } from "react";
-import { displayName, shortDate } from "../people";
+import { displayName } from "../people";
 import type { Decision } from "../map-types";
-import { StateTag, type StateOf } from "./state";
+import { FactsLine } from "./FactsLine";
+import { LinkedDecisions } from "./linked";
+import type { StateOf } from "./state";
 
 export type Other = { id: string; title: string };
 
@@ -18,36 +20,46 @@ export type DecisionExtras = {
   actions?: (decision: Decision) => DecisionAction[];
 };
 
-type DecisionViewProps = { decision: Decision; stateOf: StateOf; extras?: DecisionExtras; onOpen: (decisionId: string) => void };
+type DecisionViewProps = {
+  decision: Decision;
+  all: Decision[];
+  stateOf: StateOf;
+  extras?: DecisionExtras;
+  onOpen: (decisionId: string) => void;
+};
 
-export function DecisionView({ decision, stateOf, extras = {}, onOpen }: DecisionViewProps) {
+export function DecisionView({ decision, all, stateOf, extras = {}, onOpen }: DecisionViewProps) {
+  const linked = { name: "Linked", content: () => <LinkedDecisions decision={decision} all={all} stateOf={stateOf} onOpen={onOpen} /> };
   const details = { name: "Details", content: () => <Details decision={decision} /> };
   return (
     <>
       <div>
         <h2 className="side-title">{decision.title}</h2>
-        <FactsLine decision={decision} stateOf={stateOf} />
+        <FactsLine decision={decision} stateOf={stateOf} date={decision.updated} />
       </div>
       {decision.contradicts.map((other) => (
         <div key={other.id}>
           {extras.overlap ? extras.overlap(decision, other) : <OverlapNote other={other} onOpen={onOpen} />}
         </div>
       ))}
-      <p className="decision-body">{decision.body || "(no text)"}</p>
+      <p className="decision-body"><BodyText body={decision.body || "(no text)"} all={all} onOpen={onOpen} /></p>
       {extras.discussion?.(decision)}
-      <Actions actions={[...(extras.actions?.(decision) ?? []), details]} />
+      <Actions actions={[...(extras.actions?.(decision) ?? []), linked, details]} />
     </>
   );
 }
 
-export function FactsLine({ decision, stateOf }: { decision: Decision; stateOf: StateOf }) {
-  const facts = [displayName(decision.author), shortDate(decision.updated), decision.labels.includes("replaced") && "Replaced"];
-  return (
-    <span className="facts-line">
-      <StateTag decision={decision} stateOf={stateOf} />
-      {facts.filter(Boolean).join(" · ")}
-    </span>
-  );
+const NAMED_IN_TEXT = /\[\[([^\]]+)\]\]/;
+
+// A decision named as [[its-id]] shows as its title, which opens it. One the reader cannot see stays as written.
+function BodyText({ body, all, onOpen }: { body: string; all: Decision[]; onOpen: (decisionId: string) => void }) {
+  // Splitting on a pattern with a group puts what the group matched at every odd place.
+  return body.split(NAMED_IN_TEXT).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const named = all.find((other) => other.id === part);
+    if (!named) return `[[${part}]]`;
+    return <button key={index} className="link-button" type="button" onClick={() => onOpen(named.id)}>{named.title}</button>;
+  });
 }
 
 // One is open at a time, so the column stays short.

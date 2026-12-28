@@ -25,6 +25,9 @@ export type Review = {
   answered_at: string | null;
 };
 
+// What a decision says about another; the page works out the other way round, and shared files.
+export type DecisionLink = { id: string; kind: "replaces" | "mentions" | "related" };
+
 export type Decision = {
   id: string;
   title: string;
@@ -44,6 +47,7 @@ export type Decision = {
   agent_sessions: string[];
   comments: Comment[];
   reviews: Review[];
+  links: DecisionLink[];
   contradicts: { id: string; title: string }[];
 };
 

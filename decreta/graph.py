@@ -234,6 +234,12 @@ def concepts_for(
     members: dict[str, list[dict[str, object]]] = {}
     for entry in newest_first:
         item = decision_item(entry, stage_for, entry.id in current_ids)
+        # An id tells what its entry is about, so one the reader may not see is left out.
+        item["links"] = [
+            {"id": target, "kind": kind}
+            for target, kind in links_from(entry)
+            if target in concept_of
+        ]
         members.setdefault(concept_of[entry.id], []).append(item)
     named = [(topic.id, topic.title, topic.body.strip()) for topic in topics]
     unfiled_summary = "Decisions that are not in a topic yet."

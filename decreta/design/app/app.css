@@ -145,6 +145,8 @@ select { width: auto; max-width: 100%; }
 .summary { font-size: 15px; }
 .facts-line { display: block; font-size: 13px; }
 .hint { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0; }
+.sort-bar { display: flex; gap: 8px; }
+.sort-bar > * { flex: 1; }
 .decisions { list-style: none; margin: 0; padding: 0; }
 .decisions li { border-bottom: 1px solid var(--line); }
 .decisions li.fresh { background: var(--surface); }
@@ -152,8 +154,13 @@ select { width: auto; max-width: 100%; }
   padding: 11px 0; cursor: pointer; }
 .decision-title { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
 .decisions button:hover .decision-title { text-decoration: underline; text-underline-offset: 3px; }
+.topics button { display: grid; grid-template-columns: var(--control) minmax(0, 1fr); gap: 2px 14px; }
+.topic-circle { grid-row: span 2; align-self: center; display: grid; place-items: center; height: var(--control);
+  border: 1px solid var(--text); border-radius: 50%; background: var(--state); color: var(--state-text); font-weight: 500; }
+.decision-body .link-button { display: inline; text-align: left; }
+.link-reasons { font-size: 13px; overflow-wrap: anywhere; }
 .decision-body { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.decision-actions { display: flex; flex-wrap: wrap; gap: 0 20px; margin-bottom: 8px; color: var(--muted); }
+.decision-actions { display: flex; flex-wrap: wrap; gap: 0 14px; margin-bottom: 8px; color: var(--muted); }
 .person { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .person-text { min-width: 0; }
 .person-name { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

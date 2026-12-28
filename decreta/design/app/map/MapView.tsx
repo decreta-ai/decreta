@@ -29,32 +29,33 @@ const NOTHING_FRESH = new Set<string>();
 export function MapView(props: MapViewProps) {
   const { map, search, shownAnswers, empty, freshIds = NOTHING_FRESH, extras, footer, top, awaitedId, onArrived } = props;
   const [topicId, setTopicId] = useState<string | null>(null);
-  const [decisionId, setDecisionId] = useState<string | null>(null);
+  // The decision open, last, after those it was opened from.
+  const [trail, setTrail] = useState<string[]>([]);
   const controls = useRef<MapControls>(null);
   const stateOf = statesOn(map);
   const topic = map.concepts.find((concept) => concept.id === topicId);
-  const decision = decisionId ? decisionWithId(map.concepts, decisionId) : undefined;
+  const decision = trail.length ? decisionWithId(map.concepts, trail[trail.length - 1]) : undefined;
   const selectedId = decision ? conceptHolding(map.concepts, decision.id)!.id : topic?.id ?? null;
   const matchingIds = new Set(map.concepts.filter((concept) => matchesConcept(concept, search)).map((concept) => concept.id));
 
   function openTopic(id: string | null) {
     setTopicId(id);
-    setDecisionId(null);
+    setTrail([]);
   }
 
   // Going back leads to the topic only when the decision was opened from it.
   function openDecision(id: string) {
     const holding = conceptHolding(map.concepts, id);
     if (!holding) return;
-    if (holding.id !== topicId) setTopicId(null);
-    setDecisionId(id);
+    if (!decision && holding.id !== topicId) setTopicId(null);
+    setTrail(decision ? [...trail, id] : [id]);
     controls.current?.show(holding.id);
   }
 
   // What left the map is closed for good, so its return does not take the reader away from the list.
   useEffect(() => {
     if (!topic) setTopicId(null);
-    if (!decision) setDecisionId(null);
+    setTrail(trail.filter((id) => decisionWithId(map.concepts, id)));
   }, [map]);
 
   useEffect(() => {
@@ -73,11 +74,13 @@ export function MapView(props: MapViewProps) {
         stateOf={stateOf}
         topic={topic}
         decision={decision}
+        isFromDecision={trail.length > 1}
         extras={extras}
         top={top}
         footer={footer}
         onOpen={openDecision}
-        onBack={() => (decision ? setDecisionId(null) : setTopicId(null))}
+        onOpenTopic={openTopic}
+        onBack={() => (decision ? setTrail(trail.slice(0, -1)) : setTopicId(null))}
       />
       <section className="stage">
         <ConceptMap ref={controls} concepts={map.concepts} links={map.links} stateOf={stateOf} selectedId={selectedId} matchingIds={matchingIds} onSelect={openTopic} />

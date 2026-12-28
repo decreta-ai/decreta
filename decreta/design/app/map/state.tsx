@@ -33,6 +33,14 @@ export function stateName(state: State): string {
   return STATE_NAMES[state];
 }
 
+/** Such as "1 locked"; merged goes without saying. */
+export function countsByState(concept: Concept, stateOf: StateOf): string[] {
+  const states = concept.decisions.map(stateOf);
+  return STATES.filter((state) => state !== "merged" && states.includes(state)).map((state) => (
+    `${states.filter((each) => each === state).length} ${STATE_NAMES[state].toLowerCase()}`
+  ));
+}
+
 export function StateTag({ decision, stateOf }: { decision: Decision; stateOf: StateOf }) {
   const state = stateOf(decision);
   const name = state === "unmerged" ? stageName(decision.stage) : STATE_NAMES[state];
