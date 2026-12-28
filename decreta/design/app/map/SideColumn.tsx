@@ -29,12 +29,7 @@ export function SideColumn(props: SideColumnProps) {
       <ReviewsWaiting map={map} onOpen={onOpen} />
       <RecentDecisions map={map} search={search} onOpen={onOpen} isOpen={isOpen} />
       <BranchesInFlight map={map} search={search} selected={selected} onOpen={onOpen} />
-      <h2>People</h2>
-      <ul className="people">
-        {map.people.map((person) => (
-          <PersonWithWork key={person.email} person={person} />
-        ))}
-      </ul>
+      <People people={map.people} />
       <SideFooter map={map}>{footer}</SideFooter>
     </aside>
   );
@@ -251,6 +246,18 @@ function FlightCard({ flight, topic, onOpen }: { flight: Flight; topic: Concept;
         ))}
       </ul>
     </div>
+  );
+}
+
+function People({ people }: { people: PersonWithCounts[] }) {
+  if (!people.length) return null;
+  return (
+    <>
+      <h2>People</h2>
+      <ul className="people">
+        {people.map((person) => <PersonWithWork key={person.email} person={person} />)}
+      </ul>
+    </>
   );
 }
 

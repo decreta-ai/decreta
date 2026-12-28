@@ -219,6 +219,13 @@ select { width: auto; max-width: 100%; }
 .side .chip:not(.engineer):not(.product) { border-color: var(--side-line); color: var(--side-text); }
 
 .stage { position: relative; min-width: 0; min-height: 0; }
+.map-area { position: relative; height: 100%; }
+/* Paper behind them, as the map runs underneath. */
+.map-controls { position: absolute; right: 0; bottom: 0; display: flex; gap: 8px; }
+.map-controls.beside-panel { right: 476px; }
+.map-controls .icon-button:not(:hover) { background: var(--bg); }
+.recentre-sign { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.recentre-sign circle { fill: currentColor; stroke: none; }
 .canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 .empty { position: absolute; inset: 0; display: flex; align-items: center;
   justify-content: center; color: var(--muted); font-size: 16px; text-align: center;
@@ -346,6 +353,11 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
   .navigation a { padding: 0 10px; }
 }
 
+/* An open panel leaves no room for them here. */
+@media (min-width: 761px) and (max-width: 1040px) {
+  .map-controls.beside-panel { display: none; }
+}
+
 @media (max-width: 760px) {
   body { overflow: auto; height: auto; }
   /* Any smaller, and an iPhone zooms in on focus. */
@@ -369,6 +381,7 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
   .spacer { display: none; }
   .map-screen { display: flex; flex-direction: column; padding: 0 12px 12px; gap: 12px; }
   .stage { height: 62vh; order: 1; position: static; }
+  .map-controls.beside-panel { right: 0; }
   .side { order: 2; overflow: visible; }
   .panel { position: fixed; top: auto; left: 8px; right: 8px; bottom: 8px; width: auto;
     max-height: 78vh; z-index: 5; padding: 24px 18px; }
