@@ -95,11 +95,23 @@ export function MapView(props: MapViewProps) {
         {!map.concepts.length && <div className="empty">{empty}</div>}
       </section>
       {map.concepts.length > 0 && !isNarrow && (
-        <button className="quiet-button map-switch" type="button" onClick={() => choose({ hides_map: !hidesMap })}>
-          {hidesMap ? "Show map" : "Hide map"}
-        </button>
+        <MapSwitch hidesMap={hidesMap} />
       )}
     </>
+  );
+}
+
+// An eye to show the map, and one with a line through it to hide it.
+function MapSwitch({ hidesMap }: { hidesMap: boolean }) {
+  const label = hidesMap ? "Show map" : "Hide map";
+  return (
+    <button className="icon-button map-switch" type="button" aria-label={label} title={label} onClick={() => choose({ hides_map: !hidesMap })}>
+      <svg className="map-sign" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M1 8c3.5-6 10.5-6 14 0c-3.5 6-10.5 6-14 0z" />
+        <circle cx="8" cy="8" r="2" />
+        {!hidesMap && <path d="M2.5 13.5l11-11" />}
+      </svg>
+    </button>
   );
 }
 

@@ -299,7 +299,7 @@ function MapButton({ label, onClick, children }: { label: string; onClick: () =>
 // The corners of a frame around a dot.
 function RecentreSign() {
   return (
-    <svg className="recentre-sign" viewBox="0 0 16 16" aria-hidden="true">
+    <svg className="map-sign" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4" />
       <circle cx="8" cy="8" r="2" />
     </svg>
