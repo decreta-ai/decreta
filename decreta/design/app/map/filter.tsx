@@ -7,11 +7,11 @@ import type { Decision } from "../map-types";
 import { STATES, stateName, type State, type StateOf } from "./state";
 
 // An empty choice keeps everything.
-export type Filter = { state: State | ""; authors: string[] };
-export const NO_FILTER: Filter = { state: "", authors: [] };
+export type Filter = { states: State[]; authors: string[] };
+export const NO_FILTER: Filter = { states: [], authors: [] };
 
 export function passes(decision: Decision, filter: Filter, stateOf: StateOf): boolean {
-  return (!filter.state || stateOf(decision) === filter.state) && (!filter.authors.length || filter.authors.includes(decision.author.email));
+  return (!filter.states.length || filter.states.includes(stateOf(decision))) && (!filter.authors.length || filter.authors.includes(decision.author.email));
 }
 
 type FilterChoicesProps = { all: Decision[]; stateOf: StateOf; filter: Filter; onFilter: (filter: Filter) => void };
@@ -24,12 +24,15 @@ export function FilterChoices({ all, stateOf, filter, onFilter }: FilterChoicesP
   return (
     <>
       <Option name="State">
-        <select aria-label="State" value={filter.state} onChange={(event) => onFilter({ ...filter, state: event.target.value as State | "" })}>
-          <option value="">Any state</option>
-          {STATES.filter((state) => states.has(state) || state === filter.state).map((state) => (
-            <option key={state} value={state}>{stateName(state)}</option>
-          ))}
-        </select>
+        <MultiSelect
+          label="State"
+          many="states"
+          options={STATES.filter((state) => states.has(state) || filter.states.includes(state))}
+          nameOf={stateName}
+          chosen={filter.states}
+          none="Any state"
+          onChoose={(chosen) => onFilter({ ...filter, states: chosen })}
+        />
       </Option>
       <Option name="Person">
         <MultiSelect
@@ -49,7 +52,7 @@ export function FilterChoices({ all, stateOf, filter, onFilter }: FilterChoicesP
 type OptionsButtonProps = { isOpen: boolean; filter: Filter; onToggle: () => void };
 
 export function OptionsButton({ isOpen, filter, onToggle }: OptionsButtonProps) {
-  const isFiltering = !!filter.state || filter.authors.length > 0;
+  const isFiltering = filter.states.length > 0 || filter.authors.length > 0;
   const label = isFiltering ? "Filter and sort, some decisions are left out" : "Filter and sort";
   return (
     <button

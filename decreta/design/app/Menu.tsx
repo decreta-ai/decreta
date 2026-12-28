@@ -58,25 +58,25 @@ export function Menu({ label, face, children }: MenuProps) {
   );
 }
 
-type MultiSelectProps = {
+type MultiSelectProps<T extends string> = {
   label: string;
   // What several are called, such as "teams".
   many: string;
-  options: string[];
-  nameOf?: (option: string) => string;
-  chosen: string[];
+  options: T[];
+  nameOf?: (option: T) => string;
+  chosen: T[];
   // Shown when none is chosen, and when there is nothing to choose.
   none?: string;
   whenEmpty?: string;
-  onChoose: (chosen: string[]) => void;
+  onChoose: (chosen: T[]) => void;
   onClosed?: () => void;
 };
 
 /** A drop-down where any number of options can be ticked; it stays open while they are. Closed, it
     names the one chosen, or counts several, such as "3 teams". */
-export function MultiSelect({ label, many, options, nameOf = (option) => option, chosen, none = "None", whenEmpty, onChoose, onClosed }: MultiSelectProps) {
+export function MultiSelect<T extends string>({ label, many, options, nameOf = (option) => option, chosen, none = "None", whenEmpty, onChoose, onClosed }: MultiSelectProps<T>) {
   const { isOpen, box, button } = useDropdown(onClosed);
-  function toggle(option: string) {
+  function toggle(option: T) {
     onChoose(options.filter((each) => (each === option) !== chosen.includes(each)));
   }
   const names = chosen.map(nameOf);
