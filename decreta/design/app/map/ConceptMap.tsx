@@ -219,13 +219,24 @@ export function ConceptMap({ concepts, links, selectedId, matchingIds, onSelect,
               <circle className="concept-circle" r={radius} />
               {hasDecree && <circle className="decree-dot" cx={radius * Math.SQRT1_2} cy={-radius * Math.SQRT1_2} r={5} />}
               <text className="concept-count">{concept.decisions.length}</text>
-              <text className="concept-name" y={radius + 26}>{concept.name}</text>
-              {inFlight > 0 && <text className="concept-flight" y={radius + 44}>{`${inFlight} in flight`}</text>}
+              <Label className="concept-name" y={radius + 26} text={concept.name} />
+              {inFlight > 0 && <Label className="concept-flight" y={radius + 44} text={`${inFlight} in flight`} />}
             </g>
           );
         })}
       </g>
     </svg>
+  );
+}
+
+// Safari paints a text's outline letter by letter, so with `paint-order` each letter's outline
+// cuts into the one before it. The outline is a text of its own, behind the letters.
+function Label({ className, y, text }: { className: string; y: number; text: string }) {
+  return (
+    <>
+      <text className={`${className} label-outline`} y={y} aria-hidden="true">{text}</text>
+      <text className={className} y={y}>{text}</text>
+    </>
   );
 }
 
