@@ -21,7 +21,8 @@ type ConceptMapProps = {
 // A press that moves only a few pixels is still a click.
 const CLICK_SLOP = 4;
 const PHONE_WIDTH = 760;
-const PANEL_ROOM = 420;
+// As wide as .panel in app.css.
+const PANEL_ROOM = 460;
 const WHEEL_ZOOM = 1.1;
 const BUTTON_ZOOM = 1.4;
 

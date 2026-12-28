@@ -33,7 +33,9 @@ export function viewCentredOn(node: Node, view: View, width: number, height: num
 
 // The point given, such as the one under the pointer, stays where it is as the map zooms around it.
 export function zoomedView(view: View, x: number, y: number, factor: number): View {
-  const scale = Math.min(MOST_ZOOMED_IN, Math.max(MOST_ZOOMED_OUT, view.scale * factor));
+  // Fitting a large map can go below the limit, and zooming out from there must not zoom in.
+  const smallest = Math.min(MOST_ZOOMED_OUT, view.scale);
+  const scale = Math.min(MOST_ZOOMED_IN, Math.max(smallest, view.scale * factor));
   return {
     scale,
     x: x - ((x - view.x) / view.scale) * scale,
