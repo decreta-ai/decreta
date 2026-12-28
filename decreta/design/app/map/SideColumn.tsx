@@ -1,11 +1,11 @@
 // The side column: answers by meaning, reviews waiting on the reader, the latest decisions,
-// branches in flight, then people. Shared by Decreta Cloud and decreta graph; Cloud adds its
-// own button to the footer.
+// branches in flight, then people. A section with nothing in it is left out. Shared by
+// Decreta Cloud and decreta graph; Cloud adds its own button to the footer.
 import { useState, type ReactNode } from "react";
 import { Avatar, displayName, isInFlight, PersonRow, plural, RoleChip, StageChip } from "../people";
 import type { Answers, Concept, Decision, Flight, PersonWithCounts, TeamMap } from "../map-types";
 import { decisionWithId } from "./concepts";
-import { isByRoleShown, matchesBranch, matchesDecision, type RoleShown, type Search } from "./matching";
+import { matchesBranch, matchesDecision, type Search } from "./matching";
 
 type OpenDecision = (decisionId: string) => void;
 
@@ -13,8 +13,6 @@ type SideColumnProps = {
   map: TeamMap;
   search: Search;
   shownAnswers: Answers | null;
-  roleShown: RoleShown;
-  onChooseRole: (role: RoleShown) => void;
   onOpen: OpenDecision;
   isOpen: (decisionId: string) => boolean;
   selected: Concept | undefined;
@@ -23,22 +21,15 @@ type SideColumnProps = {
 };
 
 export function SideColumn(props: SideColumnProps) {
-  const { map, search, shownAnswers, roleShown, onChooseRole, onOpen, isOpen, selected, footer, top } = props;
+  const { map, search, shownAnswers, onOpen, isOpen, selected, footer, top } = props;
   return (
     <aside className="side">
       {top}
       {shownAnswers && <AnswersByMeaning answers={shownAnswers} concepts={map.concepts} onOpen={onOpen} />}
       <ReviewsWaiting map={map} onOpen={onOpen} />
-      <RecentDecisions map={map} search={search} roleShown={roleShown} onOpen={onOpen} isOpen={isOpen} />
+      <RecentDecisions map={map} search={search} onOpen={onOpen} isOpen={isOpen} />
       <BranchesInFlight map={map} search={search} selected={selected} onOpen={onOpen} />
-      <h2>Decided by</h2>
-      <RoleFilter roleShown={roleShown} onChoose={onChooseRole} />
-      <h2>People</h2>
-      <ul className="people">
-        {map.people.map((person) => (
-          <PersonWithWork key={person.email} person={person} isShown={isByRoleShown(person, roleShown)} />
-        ))}
-      </ul>
+      <People people={map.people} />
       <SideFooter map={map}>{footer}</SideFooter>
     </aside>
   );
@@ -64,14 +55,13 @@ const SORT_NAMES: Record<SortBy, string> = { updated: "Last updated", created: "
 type RecentProps = {
   map: TeamMap;
   search: Search;
-  roleShown: RoleShown;
   onOpen: OpenDecision;
   isOpen: (decisionId: string) => boolean;
 };
 
 // Every decision, sorted by when it was last updated or made, newest first unless the
 // reader flips it; the first few show until the reader asks for all. Decrees carry the Clay dot.
-function RecentDecisions({ map, search, roleShown, onOpen, isOpen }: RecentProps) {
+function RecentDecisions({ map, search, onOpen, isOpen }: RecentProps) {
   const [sortBy, setSortBy] = useState<SortBy>("updated");
   const [isNewestFirst, setIsNewestFirst] = useState(true);
   const [isShowingAll, setIsShowingAll] = useState(false);
@@ -106,7 +96,7 @@ function RecentDecisions({ map, search, roleShown, onOpen, isOpen }: RecentProps
       </div>
       <ul className="recent">
         {shown.map((decision) => (
-          <li key={decision.id} className={isByRoleShown(decision.author, roleShown) ? undefined : "other-role"}>
+          <li key={decision.id}>
             <button type="button" aria-current={isOpen(decision.id) || undefined} onClick={() => onOpen(decision.id)}>
               <span className="recent-meta">
                 <span>{decision[sortBy].slice(0, 10)}</span>
@@ -126,24 +116,6 @@ function StandingLabel({ decision }: { decision: Decision }) {
   if (decision.labels.includes("replaced")) return <span className="standing">replaced</span>;
   if (isInFlight(decision.stage)) return <span className="standing">in flight</span>;
   return null;
-}
-
-const ROLE_CHOICES: { role: RoleShown; name: string }[] = [
-  { role: "all", name: "All" },
-  { role: "engineer", name: "Engineering" },
-  { role: "product", name: "Product" },
-];
-
-function RoleFilter({ roleShown, onChoose }: { roleShown: RoleShown; onChoose: (role: RoleShown) => void }) {
-  return (
-    <div className="role-filter" role="group" aria-label="Show decisions by">
-      {ROLE_CHOICES.map(({ role, name }) => (
-        <button key={role} type="button" aria-pressed={role === roleShown} onClick={() => onChoose(role)}>
-          {name}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 function ReviewsWaiting({ map, onOpen }: { map: TeamMap; onOpen: OpenDecision }) {
@@ -197,6 +169,7 @@ function BranchesInFlight({ map, search, selected, onOpen }: BranchesProps) {
   const [isShowingAll, setIsShowingAll] = useState(false);
   const flights = map.in_flight.filter((flight) => matchesBranch(flight, search));
   if (selected) {
+    if (!flights.some((flight) => isInTopic(flight, selected))) return null;
     return (
       <>
         <h2>Branches in flight in {selected.name}</h2>
@@ -204,27 +177,24 @@ function BranchesInFlight({ map, search, selected, onOpen }: BranchesProps) {
       </>
     );
   }
+  if (!flights.length) return null;
   const isShown = isShowingAll || !!search.query;
   return (
     <>
       <div className="section-heading">
         <h2>Branches in flight</h2>
-        {!!map.in_flight.length && !search.query && (
+        {!search.query && (
           <button className="link-button" type="button" aria-expanded={isShown} onClick={() => setIsShowingAll(!isShown)}>
             {isShown ? "Hide" : `Show ${map.in_flight.length}`}
           </button>
         )}
       </div>
-      {!flights.length && <p className="hint">{search.query ? "No branch matches." : NOTHING_IN_FLIGHT}</p>}
-      {isShown && !!flights.length && <FlightsByTopic flights={flights} concepts={map.concepts} onOpen={onOpen} />}
-      {!isShown && !!flights.length && <p className="hint">Choose a topic on the map to see its branches.</p>}
+      {isShown
+        ? <FlightsByTopic flights={flights} concepts={map.concepts} onOpen={onOpen} />
+        : <p className="hint">Choose a topic on the map to see its branches.</p>}
     </>
   );
 }
-
-const NOTHING_IN_FLIGHT =
-  "Nothing in flight: every decision here is merged. Decisions made on a branch show up " +
-  "here as soon as they are recorded, before the branch is even pushed.";
 
 type FlightsProps = { flights: Flight[]; onOpen: OpenDecision };
 
@@ -244,7 +214,6 @@ function FlightsByTopic({ flights, concepts, onOpen }: FlightsProps & { concepts
 
 function FlightsInTopic({ flights, topic, onOpen }: FlightsProps & { topic: Concept }) {
   const inTopic = flights.filter((flight) => isInTopic(flight, topic));
-  if (!inTopic.length) return <p className="hint">Nothing in flight here: every decision in it is merged.</p>;
   return (
     <>
       {inTopic.map((flight) => (
@@ -280,10 +249,22 @@ function FlightCard({ flight, topic, onOpen }: { flight: Flight; topic: Concept;
   );
 }
 
-function PersonWithWork({ person, isShown }: { person: PersonWithCounts; isShown: boolean }) {
+function People({ people }: { people: PersonWithCounts[] }) {
+  if (!people.length) return null;
+  return (
+    <>
+      <h2>People</h2>
+      <ul className="people">
+        {people.map((person) => <PersonWithWork key={person.email} person={person} />)}
+      </ul>
+    </>
+  );
+}
+
+function PersonWithWork({ person }: { person: PersonWithCounts }) {
   const inFlight = person.in_flight ? `, ${person.in_flight} in flight` : "";
   return (
-    <li className={isShown ? undefined : "other-role"}>
+    <li>
       <PersonRow person={person} />
       <span className="person-work">
         <RoleChip role={person.role} />

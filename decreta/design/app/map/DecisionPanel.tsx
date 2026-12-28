@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Avatar, displayName, initialsOf, plural, ROLE_NAMES, RoleChip, StageChip } from "../people";
 import type { Concept, Decision, Link } from "../map-types";
 import { linksTouching, otherEnd, reasonsText } from "./concepts";
-import { isByRoleShown, matchesDecision, type RoleShown, type Search } from "./matching";
+import { matchesDecision, type Search } from "./matching";
 
 export type PanelActions = {
   openDecision: (decisionId: string) => void;
@@ -29,7 +29,6 @@ type DecisionPanelProps = {
   concepts: Concept[];
   links: Link[];
   search: Search;
-  roleShown: RoleShown;
   freshIds: Set<string>;
   actions: PanelActions;
   extras?: PanelExtras;
@@ -37,7 +36,7 @@ type DecisionPanelProps = {
 };
 
 export function DecisionPanel(props: DecisionPanelProps) {
-  const { concept, search, roleShown, freshIds, actions, extras = {}, onClose } = props;
+  const { concept, search, freshIds, actions, extras = {}, onClose } = props;
   const shown = concept.decisions.filter((decision) => matchesDecision(decision, search));
   return (
     <aside className="panel">
@@ -52,7 +51,6 @@ export function DecisionPanel(props: DecisionPanelProps) {
             key={decision.id}
             decision={decision}
             isFresh={freshIds.has(decision.id)}
-            isShown={isByRoleShown(decision.author, roleShown)}
             actions={actions}
             extras={extras}
           />
@@ -88,13 +86,13 @@ function LinkedConcepts({ concept, concepts, links, actions }: DecisionPanelProp
 }
 
 type DecisionCardProps = {
-  decision: Decision; isFresh: boolean; isShown: boolean; actions: PanelActions; extras: PanelExtras;
+  decision: Decision; isFresh: boolean; actions: PanelActions; extras: PanelExtras;
 };
 
-function DecisionCard({ decision, isFresh, isShown, actions, extras }: DecisionCardProps) {
+function DecisionCard({ decision, isFresh, actions, extras }: DecisionCardProps) {
   const isReplaced = decision.labels.includes("replaced");
   const classes = [
-    "decision", isReplaced && "replaced", decision.is_decree && "decree", isFresh && "flash", !isShown && "other-role",
+    "decision", isReplaced && "replaced", decision.is_decree && "decree", isFresh && "flash",
   ];
   return (
     <li className={classes.filter(Boolean).join(" ")}>

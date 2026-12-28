@@ -31,13 +31,14 @@ export function viewCentredOn(node: Node, view: View, width: number, height: num
   return { ...view, x: width / 2 - node.x * view.scale, y: height / 2 - node.y * view.scale };
 }
 
-// The point under the pointer stays where it is as the map zooms around it.
-export function zoomedView(view: View, pointerX: number, pointerY: number, isZoomingIn: boolean): View {
-  const wanted = view.scale * (isZoomingIn ? 1.1 : 0.9);
-  const scale = Math.min(MOST_ZOOMED_IN, Math.max(MOST_ZOOMED_OUT, wanted));
+// The point given, such as the one under the pointer, stays where it is as the map zooms around it.
+export function zoomedView(view: View, x: number, y: number, factor: number): View {
+  // Fitting a large map can go below the limit, and zooming out from there must not zoom in.
+  const smallest = Math.min(MOST_ZOOMED_OUT, view.scale);
+  const scale = Math.min(MOST_ZOOMED_IN, Math.max(smallest, view.scale * factor));
   return {
     scale,
-    x: pointerX - ((pointerX - view.x) / view.scale) * scale,
-    y: pointerY - ((pointerY - view.y) / view.scale) * scale,
+    x: x - ((x - view.x) / view.scale) * scale,
+    y: y - ((y - view.y) / view.scale) * scale,
   };
 }

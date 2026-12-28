@@ -6,7 +6,7 @@ import type { Answers, TeamMap } from "../map-types";
 import { conceptHolding } from "./concepts";
 import { ConceptMap, type MapControls } from "./ConceptMap";
 import { DecisionPanel, type PanelActions, type PanelExtras } from "./DecisionPanel";
-import { hasDecisionByRoleShown, matchesConcept, type RoleShown, type Search } from "./matching";
+import { matchesConcept, type Search } from "./matching";
 import { SideColumn } from "./SideColumn";
 
 export type MapViewProps = {
@@ -30,10 +30,9 @@ export function MapView(props: MapViewProps) {
   const { map, search, shownAnswers, empty, freshIds = NOTHING_FRESH, extras, footer, top, awaitedId, onArrived } = props;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
-  const [roleShown, setRoleShown] = useState<RoleShown>("all");
   const controls = useRef<MapControls>(null);
   const selected = map.concepts.find((concept) => concept.id === selectedId);
-  const matching = map.concepts.filter((concept) => matchesConcept(concept, search) && hasDecisionByRoleShown(concept, roleShown));
+  const matching = map.concepts.filter((concept) => matchesConcept(concept, search));
   const matchingIds = new Set(matching.map((concept) => concept.id));
 
   function showConcept(conceptId: string) {
@@ -70,8 +69,6 @@ export function MapView(props: MapViewProps) {
         map={map}
         search={search}
         shownAnswers={shownAnswers}
-        roleShown={roleShown}
-        onChooseRole={setRoleShown}
         onOpen={openDecision}
         isOpen={(id) => openIds.has(id) && !!selected?.decisions.some((decision) => decision.id === id)}
         selected={selected}
@@ -87,7 +84,6 @@ export function MapView(props: MapViewProps) {
             concepts={map.concepts}
             links={map.links}
             search={search}
-            roleShown={roleShown}
             freshIds={freshIds}
             actions={actions}
             extras={extras}
