@@ -231,13 +231,13 @@ header.top .post { padding: 13px 24px; font-size: 15px; }
 .concept.unfiled .concept-circle { stroke-dasharray: 3 4; stroke: var(--muted); }
 .decree-dot { fill: var(--clay); }
 .concept-name { font-family: var(--headline); font-size: 16px; letter-spacing: -0.02em;
-  fill: var(--text); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; }
+  fill: var(--text); text-anchor: middle; }
 .concept-count { font-family: var(--mono); font-size: 13px; font-weight: 500; fill: var(--text);
   text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .concept.selected .concept-count { fill: var(--bg); }
 .concept-flight { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em;
-  text-transform: uppercase; fill: var(--muted); text-anchor: middle; paint-order: stroke;
-  stroke: var(--bg); stroke-width: 4px; }
+  text-transform: uppercase; fill: var(--muted); text-anchor: middle; }
+.label-outline { fill: none; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
 .in-flight-ring { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4;
   vector-effect: non-scaling-stroke; }
 .link { stroke: var(--line-strong); stroke-linecap: round; }
