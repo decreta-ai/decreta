@@ -41,7 +41,7 @@ export function DecisionPanel(props: DecisionPanelProps) {
   const shown = concept.decisions.filter((decision) => matchesDecision(decision, search));
   return (
     <aside className="panel">
-      <button className="close" type="button" aria-label="Close" onClick={onClose}>&times;</button>
+      <button className="icon-button close" type="button" aria-label="Close" onClick={onClose}>&times;</button>
       <p className="label">Topic</p>
       <h2>{concept.name}</h2>
       {concept.summary && <p className="summary">{concept.summary}</p>}

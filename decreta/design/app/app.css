@@ -31,6 +31,12 @@
   --decree-text: var(--clay);
   --shadow: none;
 
+  /* How tall every control is: buttons, dropdowns, text fields and icon buttons. */
+  --control: 40px;
+  /* A dropdown's arrow, drawn here because Safari's own comes with its own height and corners. */
+  --arrow: linear-gradient(45deg, transparent 42%, var(--text) 42% 58%, transparent 58%) right 15px center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 42%, var(--text) 42% 58%, transparent 58%) right 10px center / 5px 5px no-repeat;
+
   /* The side column is a Stone cell, ruled off like the website's. */
   --side-bg: var(--stone);
   --side-text: var(--ink);
@@ -92,19 +98,12 @@ header.top { display: grid;
 .crumb { display: flex; align-items: center; white-space: nowrap; min-width: 0; }
 .crumb::before { content: "/"; margin: 0 12px; color: var(--line-strong); }
 .navigation { display: flex; gap: 2px; padding: 4px; border: 1px solid var(--line);
-  border-radius: 0; background: var(--panel-bg); box-shadow: none;
+  border-radius: 0; background: var(--panel-bg); box-shadow: none; height: var(--control);
   max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.navigation a { color: var(--text); text-decoration: none; padding: 8px 14px;
+.navigation a { display: flex; align-items: center; color: var(--text); text-decoration: none; padding: 0 14px;
   border-radius: 0; white-space: nowrap; }
 .navigation a:hover { background: var(--surface); }
 .navigation a[aria-current="page"] { background: var(--solid-bg); color: var(--solid-text); }
-select { background: var(--bg); color: var(--text); border: 1px solid var(--line-strong);
-  border-radius: 0; padding: 8px 10px; font: inherit; font-size: 14px; max-width: 180px; }
-select.project { font-family: var(--mono); font-size: 13px; border-color: var(--line);
-  border-radius: 0; padding: 4px 8px; }
-.search { background: transparent; border: 1px solid var(--line-strong); color: var(--text);
-  border-radius: 0; padding: 10px 16px; font: inherit; font-size: 14px; width: 190px; }
-.search::placeholder { color: var(--muted); }
 .spacer { flex: 1; }
 .live { color: var(--muted); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
@@ -113,21 +112,36 @@ select.project { font-family: var(--mono); font-size: 13px; border-color: var(--
 .me form { margin: 0; }
 .loading { color: var(--muted); font-size: 14px; text-align: center; margin: 48px 16px; }
 
-/* Buttons: an Ink pill, a Clay pill for the key action, an outline for the rest. */
-.post, .primary, .quiet-button, .message .button {
-  display: inline-flex; align-items: center; justify-content: center; border-radius: 0;
-  padding: 10px 20px; font-family: var(--body); font-size: 14px; font-weight: 500; line-height: 1.2;
+/* The controls. There is one of each kind and every one is --control tall, so a page never
+   styles its own: it only says where they go. */
+
+/* Text fields and dropdowns. */
+.search, .field input, textarea, select {
+  height: var(--control); width: 100%; min-width: 0; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: 0; padding: 0 12px; font: 400 14px/1.5 var(--body);
+  letter-spacing: 0; text-transform: none; }
+.search::placeholder, .field input::placeholder { color: var(--muted); opacity: 1; }
+textarea { height: auto; min-height: 72px; resize: vertical; padding: 10px 12px; }
+select { appearance: none; width: auto; max-width: 100%; background: var(--arrow), var(--bg); padding-right: 28px;
+  text-overflow: ellipsis; cursor: pointer; }
+.field select { width: 100%; }
+
+/* Buttons: Ink for the main action, an outline for the rest. */
+.post, .quiet-button, .message .button {
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 0; flex: none;
+  height: var(--control); padding: 0 18px; font-family: var(--body); font-size: 14px; font-weight: 500; line-height: 1.2;
   cursor: pointer; white-space: nowrap; text-decoration: none; border: 1px solid transparent; }
 .post, .message .button { background: var(--solid-bg); color: var(--solid-text); }
-.primary { background: var(--clay); color: var(--paper); }
-.quiet-button { background: transparent; color: var(--text); border-color: var(--text); }
-.post:hover, .primary:hover, .message .button:hover { opacity: 0.88; }
+.quiet-button { background: transparent; color: var(--text); border-color: var(--line-strong); }
+.post:hover, .message .button:hover { opacity: 0.88; }
 .quiet-button:hover { background: var(--surface); }
-.post:disabled, .primary:disabled, .quiet-button:disabled { opacity: 0.45; cursor: default; }
-header.top .post { padding: 13px 24px; font-size: 15px; }
-.text-button { background: none; border: none; padding: 4px 2px; color: var(--muted);
-  font-size: 13px; cursor: pointer; }
-.text-button:hover { color: var(--text); text-decoration: underline; }
+.post:disabled, .quiet-button:disabled { opacity: 0.45; cursor: default; }
+
+/* A button that is only a sign: close, more, light or dark. */
+.icon-button { display: grid; place-items: center; flex: none; width: var(--control); height: var(--control); padding: 0;
+  background: none; color: var(--text); border: 1px solid var(--line-strong); border-radius: 0;
+  font-size: 20px; line-height: 1; cursor: pointer; }
+.icon-button:hover, .icon-button[aria-expanded="true"] { background: var(--surface); }
 .link-button { background: none; border: none; padding: 0; color: inherit; font: inherit;
   font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
   text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -147,9 +161,6 @@ header.top .post { padding: 13px 24px; font-size: 15px; }
 .side .link-button { margin-right: 4px; }
 .flight-topic { font-family: var(--headline); font-size: 15px; font-weight: 400; margin: 14px 4px 8px; }
 .sort-bar { display: flex; gap: 6px; margin: 6px 0 8px; }
-.sort-bar select, .sort-bar button { background: var(--side-raised); color: inherit; font: inherit;
-  font-size: 12px; border: 1px solid var(--side-line); border-radius: 0; padding: 4px 8px; cursor: pointer; }
-.sort-bar select:focus-visible, .sort-bar button:focus-visible { outline: 2px solid var(--side-text); outline-offset: 1px; }
 .recent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .recent button { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer;
   padding: 10px 12px; border-radius: 0; border: 1px solid transparent; }
@@ -167,8 +178,8 @@ header.top .post { padding: 13px 24px; font-size: 15px; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .branch ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex;
   flex-direction: column; gap: 4px; }
-.branch li button { all: unset; cursor: pointer; font-size: 14px; line-height: 1.4; }
-.branch li button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.branch li button, .answers button { all: unset; cursor: pointer; font-size: 14px; line-height: 1.4; }
+.branch li button:hover, .answers button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .side .decision-meta { color: var(--side-muted); }
 .person { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .person-text { min-width: 0; }
@@ -189,14 +200,11 @@ header.top .post { padding: 13px 24px; font-size: 15px; }
 .role-filter button:hover { color: var(--side-text); }
 .role-filter button[aria-pressed="true"] { background: var(--solid-bg); color: var(--solid-text); }
 .answers { list-style: none; margin: 0; padding: 0 4px; display: flex; flex-direction: column; gap: 8px; }
-.answers button { all: unset; cursor: pointer; font-size: 14px; line-height: 1.4; }
-.answers button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .side-footer { margin-top: auto; padding: 16px 4px 0; display: flex; align-items: center;
   justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .people + .side-footer { margin-top: 28px; border-top: 1px solid var(--side-line); }
 .tally { margin: 0; font-family: var(--mono); font-size: 11.5px; color: var(--side-muted); }
-.side .quiet-button { color: var(--side-text); border-color: var(--side-line); padding: 8px 14px; font-size: 13px; }
-.side .quiet-button:hover { background: var(--side-raised); border-color: var(--side-muted); }
+.side .quiet-button:hover { background: var(--side-raised); }
 .side :focus-visible { outline-color: var(--side-text); }
 
 /* People are Sand, as backgrounds; the text on them stays Ink. */
@@ -246,14 +254,11 @@ header.top .post { padding: 13px 24px; font-size: 15px; }
 .panel { position: absolute; top: 0; right: 0; bottom: 0; width: 460px;
   max-width: 100%; background: var(--panel-bg); border: 1px solid var(--line);
   border-radius: 0; padding: 28px 26px; overflow-y: auto; box-shadow: var(--shadow); }
-.panel h2 { margin: 0 44px 10px 0; font-family: var(--headline); font-weight: 400; font-size: 40px;
+.panel h2 { margin: 0 48px 10px 0; font-family: var(--headline); font-weight: 400; font-size: 40px;
   line-height: 1; letter-spacing: -0.05em; }
 .panel h3 { margin: 26px 0 10px; color: var(--muted); }
 .summary { margin: 0; font-size: 16px; line-height: 1.5; color: var(--muted); }
-.close { position: absolute; top: 20px; right: 20px; width: 36px; height: 36px; border-radius: 50%;
-  background: none; border: 1px solid var(--line); color: var(--text); font-size: 20px;
-  cursor: pointer; line-height: 1; display: grid; place-items: center; }
-.close:hover { background: var(--surface); }
+.close { position: absolute; top: 20px; right: 20px; }
 .decisions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .decision { border: 1px solid var(--line); border-radius: 0; background: var(--panel-bg); }
 .decision.flash { border-color: var(--text); }
@@ -308,17 +313,13 @@ header.top .post { padding: 13px 24px; font-size: 15px; }
 .comment-head { display: flex; align-items: center; gap: 8px; font-family: var(--mono);
   font-size: 12px; color: var(--muted); }
 .comment-text { margin: 4px 0 0 28px; white-space: pre-wrap; font-size: 14px; }
-textarea { width: 100%; min-height: 72px; resize: vertical; background: var(--bg);
-  color: var(--text); border: 1px solid var(--line-strong); border-radius: 0; padding: 10px 12px;
-  font: inherit; font-size: 14px; }
-.comment-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.comment-actions, .clash-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .comment-actions .error { margin-right: auto; }
 .error { color: var(--text); font-weight: 600; font-size: 13px; }
 .review-answer { margin: 8px 0 0 28px; }
 .review-answer textarea { min-height: 48px; }
 .review-request { flex-wrap: wrap; margin: 0 0 10px; }
-.review-request .quiet-button, .review-answer .quiet-button, .review-answer .post {
-  padding: 7px 14px; font-size: 13px; }
+.review-request select { flex: 1 1 140px; }
 .chip.waiting { color: var(--muted); border-style: dashed; }
 .chip.approved { background: var(--solid-bg); color: var(--solid-text); border-color: var(--solid-bg); }
 .chip.changes_requested { color: var(--decree-text); border-color: var(--clay); }
@@ -333,25 +334,26 @@ textarea { width: 100%; min-height: 72px; resize: vertical; background: var(--bg
 /* Removing someone or signing out machines cannot be undone, so it carries the decree's
    colour, the one strong colour in the palette, rather than looking like any other button. */
 .quiet-button.danger { color: var(--decree-text); border-color: var(--clay); }
-.clash-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.clash .quiet-button { padding: 7px 14px; font-size: 13px; }
+.post.danger { background: var(--clay); color: var(--paper); }
 
 dialog { background: var(--panel-bg); color: var(--text); border: 1px solid var(--line);
-  border-radius: 0; padding: 32px; max-width: min(560px, calc(100% - 32px)); box-shadow: var(--shadow); }
+  border-radius: 0; padding: 28px; max-width: min(560px, calc(100% - 32px)); box-shadow: var(--shadow); }
 dialog::backdrop { background: rgba(21, 18, 31, 0.5); }
-dialog h2 { margin: 0 0 10px; font-family: var(--headline); font-weight: 400; font-size: 34px;
-  line-height: 1.05; letter-spacing: -0.045em; }
+dialog h2 { margin: 0 0 10px; font-family: var(--headline); font-weight: 400; font-size: 24px;
+  line-height: 1.15; letter-spacing: -0.03em; overflow-wrap: anywhere; }
 dialog p { color: var(--muted); font-size: 15px; line-height: 1.5; margin: 0 0 18px; }
 pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14px 16px;
   font-family: var(--mono); font-size: 13px; white-space: pre-wrap; word-break: break-all; margin: 0 0 12px; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
 @media (min-width: 761px) and (max-width: 1380px) {
-  .navigation a { padding: 8px 10px; }
+  .navigation a { padding: 0 10px; }
 }
 
 @media (max-width: 760px) {
   body { overflow: auto; height: auto; }
+  /* Any smaller, and an iPhone zooms in on focus. */
+  .search, .field input, textarea, select { font-size: 16px; }
   .logo svg { height: 20px; }
   #root { height: auto; min-height: 100%; }
   header.top { display: flex; flex-wrap: wrap; gap: 10px 12px; padding: 14px 12px 12px; }
@@ -365,9 +367,9 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
   .crumb::before { margin: 0 8px; }
   header.top .logo { margin-right: auto; }
   .navigation { order: 5; width: 100%; margin-left: 0; justify-content: space-between; }
-  .navigation a { padding: 9px 8px; font-size: 11px; }
+  .navigation a { padding: 0 8px; }
   .live { order: 7; }
-  header.top .post { order: 8; margin-left: auto; padding: 11px 20px; font-size: 14px; }
+  header.top .post { order: 8; margin-left: auto; }
   .spacer { display: none; }
   .map-screen { display: flex; flex-direction: column; padding: 0 12px 12px; gap: 12px; }
   .stage { height: 62vh; order: 1; position: static; }
@@ -388,11 +390,8 @@ pre { background: var(--ink); color: var(--paper); border-radius: 0; padding: 14
 }
 
 /* The light and dark switch in the header: a circle, half filled. */
-.theme-switch { border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer;
-  width: 38px; height: 38px; display: grid; place-items: center; padding: 0; }
 .theme-switch span { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor;
   background: currentColor; clip-path: inset(0 0 0 0); box-shadow: inset 7px 0 0 0 var(--bg); }
-.theme-switch:hover { background: var(--surface); }
 
 /* Search sits at the top of the side column, so the header keeps room for the pages. */
-.side .search { width: 100%; margin: 0 0 18px; }
+.side .search { flex: none; margin: 0 0 18px; }
