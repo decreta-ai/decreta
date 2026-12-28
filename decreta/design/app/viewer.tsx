@@ -10,6 +10,8 @@ import type { Search } from "./map/matching";
 import { applyPreferences } from "./preferences";
 import { ThemeSwitch } from "./ThemeSwitch";
 
+const CLOUD = "https://decreta.ai/cloud";
+
 export type Snapshot = { project: string; written: string; map: TeamMap };
 
 function Viewer({ snapshot }: { snapshot: Snapshot }) {
@@ -25,6 +27,7 @@ function Viewer({ snapshot }: { snapshot: Snapshot }) {
           </div>
         </div>
         <div className="top-end">
+          <a className="post" href={CLOUD} target="_blank" rel="noreferrer" title="Share these decisions live with your team, on Decreta Cloud">Upgrade</a>
           <ThemeSwitch />
         </div>
       </header>
