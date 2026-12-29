@@ -6,7 +6,10 @@ const REPULSION = 26000;
 const PULL = 0.015;
 const LINK_LENGTH = 220;
 const CENTER = 0.008;
+// Between two circles, so the name under the upper one fits.
+const LEAST_GAP = 36;
 const DAMPING = 0.8;
+const PASSES = 8;
 const ALPHA_DECAY = 0.985;
 export const SETTLED_ALPHA = 0.01;
 
@@ -24,6 +27,8 @@ export type Simulation = {
   nodes: Node[];
   byId: Map<string, Node>;
   links: Link[];
+  // The one being dragged, which the others make way for.
+  held: Node | null;
   alpha: number;
   width: number;
   height: number;
@@ -34,7 +39,7 @@ export function radiusOf(concept: Concept): number {
 }
 
 export function emptySimulation(): Simulation {
-  return { nodes: [], byId: new Map(), links: [], alpha: 1, width: 800, height: 600 };
+  return { nodes: [], byId: new Map(), links: [], held: null, alpha: 1, width: 800, height: 600 };
 }
 
 // Concepts the map already showed keep their place, so a refresh does not reshuffle it.
@@ -115,9 +120,32 @@ function moveTowardsTheMiddle(simulation: Simulation): void {
   }
 }
 
+// However strongly a circle is pulled or dragged, it never ends up on top of another. Even one
+// dropped in place earlier makes way.
+function keepApart({ nodes, held }: Simulation): void {
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i], b = nodes[j];
+      const dx = a.x - b.x, dy = a.y - b.y;
+      const distance = Math.hypot(dx, dy);
+      const overlap = a.radius + b.radius + LEAST_GAP - distance;
+      if (overlap <= 0) continue;
+      // Two in the very same place part sideways.
+      const awayX = distance ? dx / distance : 1, awayY = distance ? dy / distance : 0;
+      const shareOfA = a === held ? 0 : b === held ? 1 : 0.5;
+      a.x += awayX * overlap * shareOfA;
+      a.y += awayY * overlap * shareOfA;
+      b.x -= awayX * overlap * (1 - shareOfA);
+      b.y -= awayY * overlap * (1 - shareOfA);
+    }
+  }
+}
+
 export function tick(simulation: Simulation): void {
   pushApart(simulation);
   pullLinksTogether(simulation);
   moveTowardsTheMiddle(simulation);
+  // Again and again, as making way for one can push into the next.
+  for (let pass = 0; pass < PASSES; pass++) keepApart(simulation);
   simulation.alpha *= ALPHA_DECAY;
 }

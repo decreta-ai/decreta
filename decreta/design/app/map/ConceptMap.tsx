@@ -154,10 +154,12 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
       node.x = (event.clientX - rect.left - view.current.x) / view.current.scale;
       node.y = (event.clientY - rect.top - view.current.y) / view.current.scale;
       node.isPinned = true;
+      simulation.current.held = node;
       reheat(simulation.current);
     }
     function release() {
       press.current = null;
+      simulation.current.held = null;
     }
     function zoom(event: WheelEvent) {
       event.preventDefault();
