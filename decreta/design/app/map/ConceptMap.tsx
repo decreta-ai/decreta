@@ -4,7 +4,8 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import { plural } from "../people";
 import type { Concept, Link } from "../map-types";
 import { linksTouching, reasonsText } from "./concepts";
-import { emptySimulation, placeConcepts, radiusOf, reheat, settle, SETTLED_ALPHA, tick, type Node } from "./layout";
+import { dragTo, endDrag, startDrag } from "./give-way";
+import { advance, emptySimulation, placeConcepts, radiusOf, reheat, settle, type Node } from "./layout";
 import { stateName, stateOfTopic, type StateOf } from "./state";
 import { betweenViews, fittedView, isInView, transformOf, viewCentredOn, zoomedView, type View } from "./view";
 
@@ -125,11 +126,7 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
 
   useEffect(() => {
     let frame = requestAnimationFrame(function step() {
-      const current = simulation.current;
-      if (current.alpha > SETTLED_ALPHA && current.nodes.length) {
-        tick(current);
-        paint();
-      }
+      if (advance(simulation.current)) paint();
       frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
@@ -140,26 +137,34 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
     function follow(event: globalThis.PointerEvent) {
       const current = press.current;
       if (!current) return;
-      if (Math.abs(event.clientX - current.startX) + Math.abs(event.clientY - current.startY) > CLICK_SLOP) {
+      const moved = Math.abs(event.clientX - current.startX) + Math.abs(event.clientY - current.startY);
+      if (!wasDrag.current && moved > CLICK_SLOP) {
         wasDrag.current = true;
+        if (current.dragged) startDrag(simulation.current.nodes, current.dragged);
       }
       if (current.dragged) {
-        if (wasDrag.current) dragTo(current.dragged, event);
+        if (wasDrag.current) drag(current.dragged, event);
       } else {
         showView({ ...view.current, x: event.clientX - current.offsetX, y: event.clientY - current.offsetY });
       }
     }
-    function dragTo(node: Node, event: globalThis.PointerEvent) {
+    function drag(node: Node, event: globalThis.PointerEvent) {
       const rect = canvas.getBoundingClientRect();
-      node.x = (event.clientX - rect.left - view.current.x) / view.current.scale;
-      node.y = (event.clientY - rect.top - view.current.y) / view.current.scale;
       node.isPinned = true;
-      simulation.current.held = node;
-      reheat(simulation.current);
+      dragTo(node, {
+        x: (event.clientX - rect.left - view.current.x) / view.current.scale,
+        y: (event.clientY - rect.top - view.current.y) / view.current.scale,
+      });
+      simulation.current.isAtRest = false;
     }
     function release() {
+      const dragged = press.current?.dragged;
+      if (dragged && wasDrag.current) {
+        // It may be let go before the next frame has kept it clear of the rest.
+        advance(simulation.current);
+        endDrag(dragged);
+      }
       press.current = null;
-      simulation.current.held = null;
     }
     function zoom(event: WheelEvent) {
       event.preventDefault();
