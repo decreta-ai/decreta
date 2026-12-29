@@ -52,6 +52,7 @@ from decreta.setup import (
 from decreta.vectors import vectors_of
 from decreta.visibility import is_seen_by_every_reader_of
 
+CLOUD_SERVER = "https://app.decreta.ai"
 LOCAL_TEST_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 
@@ -171,12 +172,15 @@ def parser() -> argparse.ArgumentParser:
     setup.set_defaults(run=run_setup)
 
     login = subcommands.add_parser("login", help="sign in to a Decreta Cloud server")
-    login.add_argument("server", help="the server's address, for example https://app.decreta.ai")
     login.add_argument(
-        "--token",
-        help="your personal token, for scripts; leave it out and paste it at the prompt "
-        "instead, so it stays out of your shell history",
+        "server", nargs="?", default=CLOUD_SERVER, help=f"its address (default: {CLOUD_SERVER})"
     )
+    login.add_argument(
+        "--paste-token",
+        action="store_true",
+        help="ask for a personal token instead of opening a browser, for a machine without one",
+    )
+    login.add_argument("--token", help="the personal token itself, for scripts")
     login.set_defaults(run=run_login)
 
     billing = subcommands.add_parser(
@@ -363,9 +367,16 @@ def offer_search_by_meaning() -> None:
 
 
 def run_login(options: argparse.Namespace) -> None:
+    # Imported here, as every hook starts through this file and needs none of it.
+    from decreta import browser_login
+
     raise_if_not_https(options.server)
-    token = options.token or token_typed_in()
     try:
+        token = options.token or (
+            token_typed_in()
+            if options.paste_token
+            else browser_login.token_from_browser(options.server)
+        )
         me = cloud.request_with_token(options.server, token, "GET", "/v1/me")
     except cloud.CloudError as problem:
         raise CommandError(f"Could not sign in: {problem}") from problem

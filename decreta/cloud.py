@@ -301,13 +301,15 @@ def request(
 
 def request_with_token(
     server: str,
-    token: str,
+    token: str | None,
     method: str,
     path: str,
     body: dict[str, Any] | None = None,
 ) -> Any:
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     call = urllib.request.Request(server.rstrip("/") + path, data, headers, method=method)
     try:
         with OPENER_REFUSING_REDIRECTS.open(call, timeout=TIMEOUT_SECONDS) as response:

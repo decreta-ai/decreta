@@ -130,9 +130,13 @@ changed, locked or unlocked each decision; and a choice of which members may unl
 Point a repo at it:
 
 ```sh
-decreta login https://app.decreta.ai   # paste the token from "Connect a machine" in the web app
+decreta login   # opens your browser: sign in, or start your team, and press Connect
 decreta setup --cloud https://app.decreta.ai --project shop
 ```
+
+An agent can run both for you; the only step left to a person is that click. On a machine with
+no browser, `decreta login --paste-token` asks for a token made under "Connect a machine" in the
+web app.
 
 Each decision is sent the moment it is recorded (and kept to send later if the server is
 down); hooks pull teammates' decisions at session start and before an edit, so two people's

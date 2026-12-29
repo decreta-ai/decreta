@@ -267,7 +267,7 @@ def test_a_token_typed_at_a_terminal_is_read_without_echoing_it(
     monkeypatch.setattr("getpass.getpass", lambda prompt: "typed-token\n")
     monkeypatch.setattr(cloud, "request_with_token", lambda *_: {"email": "a@x.com"})
 
-    assert main(["login", SERVER]) == 0
+    assert main(["login", SERVER, "--paste-token"]) == 0
     assert cloud.token_for(SERVER) == "typed-token"
 
 
