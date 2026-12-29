@@ -24,8 +24,8 @@ export type Simulation = {
   byId: Map<string, Node>;
   links: Link[];
   alpha: number;
-  // Whether every circle is as near its home as it can be.
-  isAtRest: boolean;
+  // How strongly the circles still go home: 0 once they are at rest.
+  warmth: number;
   width: number;
   height: number;
 };
@@ -35,7 +35,7 @@ export function radiusOf(concept: Concept): number {
 }
 
 export function emptySimulation(): Simulation {
-  return { nodes: [], byId: new Map(), links: [], alpha: 1, isAtRest: false, width: 800, height: 600 };
+  return { nodes: [], byId: new Map(), links: [], alpha: 1, warmth: 1, width: 800, height: 600 };
 }
 
 // Concepts the map already showed keep their place, so a refresh does not reshuffle it.
@@ -69,15 +69,15 @@ export function placeConcepts(simulation: Simulation, concepts: Concept[], links
 export function settle(simulation: Simulation): void {
   while (simulation.alpha > SETTLED_ALPHA) tick(simulation);
   for (const node of simulation.nodes) Object.assign(node, node.home);
-  moveCircles(simulation.nodes);
+  moveCircles(simulation.nodes, 1);
 }
 
 // Moves the map by one frame, unless it is at rest, and says whether it did.
 export function advance(simulation: Simulation): boolean {
   const isSettling = simulation.alpha > SETTLED_ALPHA;
-  if (!isSettling && simulation.isAtRest) return false;
+  if (!isSettling && !simulation.warmth) return false;
   if (isSettling) tick(simulation);
-  simulation.isAtRest = !moveCircles(simulation.nodes);
+  simulation.warmth = moveCircles(simulation.nodes, isSettling ? 1 : simulation.warmth);
   return true;
 }
 

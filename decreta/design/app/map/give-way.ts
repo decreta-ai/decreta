@@ -13,6 +13,10 @@ export type Circle = Place & {
 const LEAST_GAP = 36;
 // How much of the way home a circle goes in each frame.
 const RETURN = 0.15;
+// The pull home weakens each frame after the last drag, so the circles always come to rest,
+// even where going home and making way never quite balance.
+const COOLING = 0.98;
+const COLD = 0.01;
 const PASSES = 24;
 // How far round a circle in its way one goes in each pass, when its home is on the other side.
 const TURN = 0.05;
@@ -32,12 +36,13 @@ export function endDrag(dragged: Circle): void {
   dragged.home = { x: dragged.x, y: dragged.y };
 }
 
-// Moves every circle by one frame, and says whether any of them moved.
-export function moveCircles(circles: Circle[], keepInside: (circle: Circle) => void = () => {}): boolean {
+// Moves every circle by one frame. `warmth` is 1 after a drag, and what comes back is for the
+// next frame: 0 once they are at rest.
+export function moveCircles(circles: Circle[], warmth: number, keepInside: (circle: Circle) => void = () => {}): number {
   const before = circles.map(({ x, y }) => ({ x, y }));
   for (const circle of circles) {
-    circle.x += (circle.home.x - circle.x) * RETURN;
-    circle.y += (circle.home.y - circle.y) * RETURN;
+    circle.x += (circle.home.x - circle.x) * RETURN * warmth;
+    circle.y += (circle.home.y - circle.y) * RETURN * warmth;
     keepInside(circle);
   }
   // Again and again, as making way for one can push into the next.
@@ -46,7 +51,8 @@ export function moveCircles(circles: Circle[], keepInside: (circle: Circle) => v
     if (!partAll(circles, pass < PASSES / 2)) break;
     circles.forEach(keepInside);
   }
-  return circles.some(({ x, y }, index) => Math.hypot(x - before[index].x, y - before[index].y) > STILL);
+  const hasMoved = circles.some(({ x, y }, index) => Math.hypot(x - before[index].x, y - before[index].y) > STILL);
+  return hasMoved && warmth > COLD ? warmth * COOLING : 0;
 }
 
 function partAll(circles: Circle[], isDraggedFirm: boolean): boolean {

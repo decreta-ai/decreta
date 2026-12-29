@@ -30,7 +30,7 @@ const WHEEL_ZOOM = 1.1;
 const BUTTON_ZOOM = 1.4;
 const GLIDE_MS = 350;
 
-type Press = { startX: number; startY: number; offsetX: number; offsetY: number; dragged: Node | null };
+type Press = { startX: number; startY: number; offsetX: number; offsetY: number; draggedId: string | null };
 
 function keyOf(link: Link): string {
   return `${link.from} ${link.to}`;
@@ -134,16 +134,21 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
 
   useEffect(() => {
     const canvas = svg.current!;
+    // Looked up each time, as a refresh of the map in the middle of a drag makes it anew.
+    function draggedNode(): Node | undefined {
+      return simulation.current.byId.get(press.current?.draggedId ?? "");
+    }
     function follow(event: globalThis.PointerEvent) {
       const current = press.current;
       if (!current) return;
+      const dragged = draggedNode();
       const moved = Math.abs(event.clientX - current.startX) + Math.abs(event.clientY - current.startY);
       if (!wasDrag.current && moved > CLICK_SLOP) {
         wasDrag.current = true;
-        if (current.dragged) startDrag(simulation.current.nodes, current.dragged);
+        if (dragged) startDrag(simulation.current.nodes, dragged);
       }
-      if (current.dragged) {
-        if (wasDrag.current) drag(current.dragged, event);
+      if (dragged) {
+        if (wasDrag.current) drag(dragged, event);
       } else {
         showView({ ...view.current, x: event.clientX - current.offsetX, y: event.clientY - current.offsetY });
       }
@@ -155,14 +160,15 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
         x: (event.clientX - rect.left - view.current.x) / view.current.scale,
         y: (event.clientY - rect.top - view.current.y) / view.current.scale,
       });
-      simulation.current.isAtRest = false;
+      simulation.current.warmth = 1;
     }
     function release() {
-      const dragged = press.current?.dragged;
+      const dragged = draggedNode();
       if (dragged && wasDrag.current) {
         // It may be let go before the next frame has kept it clear of the rest.
         advance(simulation.current);
         endDrag(dragged);
+        paint();
       }
       press.current = null;
     }
@@ -201,14 +207,14 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
     },
   }), []);
 
-  function startPress(event: PointerEvent, dragged: Node | null) {
+  function startPress(event: PointerEvent, draggedId: string | null) {
     goal.current = null;
     press.current = {
       startX: event.clientX,
       startY: event.clientY,
       offsetX: event.clientX - view.current.x,
       offsetY: event.clientY - view.current.y,
-      dragged,
+      draggedId,
     };
     wasDrag.current = false;
   }
@@ -276,7 +282,7 @@ export function ConceptMap({ concepts, links, stateOf, selectedId, matchingIds, 
                 }}
                 onPointerDown={(event) => {
                   event.stopPropagation();
-                  startPress(event, simulation.current.byId.get(concept.id) ?? null);
+                  startPress(event, concept.id);
                 }}
                 onDoubleClick={(event) => { event.stopPropagation(); unpin(concept.id); }}
                 onClick={(event) => { event.stopPropagation(); if (!wasDrag.current) onSelect(concept.id); }}
