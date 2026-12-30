@@ -60,6 +60,10 @@ class CloudRefusedError(CloudError):
     """The server answered and said no; sending the same thing again will not help."""
 
 
+class CloudSignedOutError(CloudRefusedError):
+    """The token is not valid, or not any more."""
+
+
 class RedirectRefusal(urllib.request.HTTPRedirectHandler):
     """urllib would send the token on to wherever a redirect points, even another host."""
 
@@ -317,7 +321,8 @@ def request_with_token(
     except urllib.error.HTTPError as refusal:
         if refusal.code >= 500:
             raise CloudUnreachableError(f"{server} is having trouble") from refusal
-        raise CloudRefusedError(error_message_in(refusal)) from refusal
+        kind = CloudSignedOutError if refusal.code == 401 else CloudRefusedError
+        raise kind(error_message_in(refusal)) from refusal
     except (urllib.error.URLError, TimeoutError, OSError) as problem:
         raise CloudUnreachableError(f"{server} could not be reached") from problem
 
@@ -329,13 +334,13 @@ def error_message_in(refusal: urllib.error.HTTPError) -> str:
         return f"the server answered {refusal.code}"
 
 
-def token_for(server: str) -> str | None:
-    token = read_json(decreta_home() / TOKENS_FILE).get(server.rstrip("/"))
+def token_for(server: str, file: str = TOKENS_FILE) -> str | None:
+    token = read_json(decreta_home() / file).get(server.rstrip("/"))
     return str(token) if token else None
 
 
-def save_token(server: str, token: str) -> None:
-    path = decreta_home() / TOKENS_FILE
+def save_token(server: str, token: str, file: str = TOKENS_FILE) -> None:
+    path = decreta_home() / file
     tokens = read_json(path)
     tokens[server.rstrip("/")] = token
     write_json(path, tokens)

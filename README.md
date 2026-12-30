@@ -138,6 +138,19 @@ An agent can run both for you; the only step left to a person is that click. On 
 no browser, `decreta login --paste-token` asks for a token made under "Connect a device" in the
 web app.
 
+An admin, or their agent, runs the organisation with these. The first change opens the browser,
+where the admin presses Allow; after that they work for an hour. Reading asks nobody.
+
+| Command | What it does |
+| --- | --- |
+| `decreta members` | Everyone in the organisation, with their role and teams |
+| `decreta members add EMAIL` | Add someone, as a paid seat; `--role admin`, `editor` or `viewer`, and `--team X` |
+| `decreta members change EMAIL` | `--role X`, `--team X` or `--no-teams`, `--can-unlock yes` |
+| `decreta members remove EMAIL`, `sign-out EMAIL` | Remove someone and their seat, or sign them out everywhere |
+| `decreta teams`, `teams add X`, `rename X Y`, `remove X` | The organisation's teams |
+| `decreta organisation`, `organisation rename X`, `rules` | Its name, and who may unlock decisions or change who sees them |
+| `decreta billing`, `billing subscribe yearly` | The plan, or the page to pay on; a person enters the card |
+
 Each decision is sent the moment it is recorded (and kept to send later if the server is
 down); hooks pull teammates' decisions at session start and before an edit, so two people's
 agents working at the same time hear about each other within seconds. A teammate's decision
