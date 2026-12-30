@@ -367,10 +367,11 @@ def is_moved_to_cloud(code_root: Path, options: argparse.Namespace) -> bool:
             f"This project is called {existing.name} already; leave out --project to keep its name"
         )
     try:
-        is_moved = bringing_in.bring_in(code_root, server, is_asked_for=bool(options.cloud))
+        is_moved = bringing_in.bring_in(code_root, server, bool(options.cloud), options.decisions)
     except cloud.CloudError as problem:
         raise CommandError(
-            f"{problem}\nThe move is not finished, and nothing is lost. Run this again to carry on"
+            f"{problem}\nThe move is not finished, and nothing is lost. Once that is solved, "
+            "run this again"
         ) from problem
     return is_moved or existing.cloud_server is not None
 

@@ -9,19 +9,20 @@ kept under `~/.decreta/moved/<project>`; private decisions stay where they are.
 
 import json
 import re
+import shlex
 import shutil
 import sys
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from decreta import admin, cloud
 from decreta.context import stages_in
-from decreta.entry import Entry
-from decreta.entry_file import entry_as_text
-from decreta.entry_folder import entry_files_in, file_for, read_folder
+from decreta.entry import Entry, InvalidEntryError
+from decreta.entry_file import EntryFileError, entry_as_text, entry_from_text
+from decreta.entry_folder import entry_files_in, entry_in_file, file_for, read_folder
 from decreta.project import (
     CONFIG_FILE,
     Project,
@@ -37,15 +38,20 @@ MOST_AT_ONCE = 25
 MOST_BYTES_AT_ONCE = 500_000
 TIMEOUT_SECONDS = 60
 DEFAULT_FOLDER = ".decreta"
+WORDED_DIFFERENTLY = (
+    "already on Cloud with other wording; compare the two, then `decreta update` it"
+)
 # Once the project is on Cloud its config is shared, and anything left beside it still is not.
 IGNORED_BUT_THE_CONFIG = ["/.decreta/*", "!/.decreta/config.json"]
 
 
 @dataclass
 class Move:
-    """What goes to the server, by id, and why the rest stays."""
+    """What belongs on the server, by id. `there` is what it already holds of the project that
+    this person may see, kept up to date as more is sent."""
 
     going: dict[str, Entry]
+    there: dict[str, Entry]
     why_staying: list[str] = field(default_factory=list)
 
     def leave(self, ids: Iterable[str], why: str) -> None:
@@ -53,50 +59,81 @@ class Move:
             del self.going[entry_id]
             self.why_staying.append(why)
 
+    def new(self) -> list[Entry]:
+        """Oldest first, so most links are to what is already there."""
+        waiting = [one for one in self.going.values() if one.id not in self.there]
+        return sorted(waiting, key=lambda one: (one.decided_at, one.id))
 
-def bring_in(code_root: Path, server: str, is_asked_for: bool) -> bool:
+
+def bring_in(code_root: Path, server: str, is_asked_for: bool, named_folder: str | None) -> bool:
     """Moves what the free version still holds here, and then puts the project on Cloud.
-    False when the person says no. Without `--cloud`, an agent is only told of what is left,
-    as it was never shared and nobody has said it may be."""
+    False when the person says no. A project already on Cloud can be set up without this, so
+    there a problem is only said. Without `--cloud`, an agent is only told of what is left, as
+    it was never shared and nobody has said it may be."""
     if not (code_root / CONFIG_FILE).is_file():
         return True
-    free = on_the_free_version(find_project(code_root))
-    contents = read_folder(free.decisions_folder)
-    found = [one for one in contents.entries if is_shared(one)]
-    for path, problem in contents.unreadable_files.items():
-        print(f"Not moved, as it cannot be read: {path.name}: {problem}")
-    if found and not is_asked_for and not sys.stdin.isatty():
-        print(
-            f"{counted(len(found))} in {free.decisions_folder} are not on Decreta Cloud. "
-            f"To move them there: decreta setup --cloud {server}"
-        )
+    free = on_the_free_version(find_project(code_root), named_folder)
+    if not is_asked_for:
+        try:
+            move_over(free, server, is_asked_for, is_folder_named=False)
+        except cloud.CloudError as problem:
+            print(f"Decisions in {free.decisions_folder} were not moved to Cloud: {problem}")
         return True
-    if found:
-        me = cloud.request(server, "GET", "/v1/me")
-        raise_if_not_ready(server, me)
-        move = move_of(free, found, me)
-        if move.going:
-            if not is_agreed(free, me, move):
-                return False
-            prepare_teams(server, me, move)
-            send(free, server, me, move)
-            put_away(free, move.going)
-        report(free, me, move)
+    if not move_over(free, server, is_asked_for, is_folder_named=named_folder is not None):
+        return False
     point_at(code_root, server)
     return True
 
 
-def on_the_free_version(project: Project) -> Project:
+def on_the_free_version(project: Project, named_folder: str | None) -> Project:
     """The project as it was before Cloud, or, once it is on Cloud, what a teammate's device
     still holds from then."""
-    if project.cloud_server is None:
-        return project
     config = json.loads((project.code_root / CONFIG_FILE).read_text("utf-8"))
-    folder = (project.code_root / config.get("decisions", DEFAULT_FOLDER)).resolve()
-    if not folder.is_relative_to(project.code_root.resolve()):
-        # The config is shared, so it must never have this device send another project's.
-        folder = project.code_root / DEFAULT_FOLDER
+    folder = named_folder or config.get("decisions", DEFAULT_FOLDER)
+    folder = (project.code_root / folder).resolve()
     return replace(project, cloud_server=None, decisions_folder=folder)
+
+
+def move_over(free: Project, server: str, is_asked_for: bool, is_folder_named: bool) -> bool:
+    contents = read_folder(free.decisions_folder)
+    found = {one.id: one for one in contents.entries if is_shared(one)}
+    for path, problem in contents.unreadable_files.items():
+        print(f"Not moved, as it cannot be read: {path.name}: {problem}")
+    if not found:
+        return True
+    me = cloud.request(server, "GET", "/v1/me")
+    raise_if_not_ready(server, me)
+    move = move_of(free, found, me, already_there(free, server))
+    if new := move.new():
+        if not is_asked_for and not sys.stdin.isatty():
+            print(
+                f"{counted(len(new))} in {free.decisions_folder} not on Decreta Cloud yet. "
+                f"To move them there: decreta setup --cloud {server}"
+            )
+            return True
+        if not is_agreed(free, me, len(new), is_folder_named):
+            return False
+        prepare_teams(server, me, move)
+    if new or is_asked_for:
+        sent_count = send(free, server, me, move, found)
+        put_away(free, move, found)
+        report(free, me, move, sent_count)
+    return True
+
+
+def already_there(free: Project, server: str) -> dict[str, Entry]:
+    """Without what this version of Decreta cannot read, which the server then says it has."""
+    path = f"/v1/projects/{free.name}/entries?since=0"
+    token = cloud.token_for(server)
+    answer = cloud.request_with_token(server, token, "GET", path, None, TIMEOUT_SECONDS)
+    there = {}
+    for one in answer["entries"]:
+        try:
+            entry = entry_from_text(one["text"])
+        except (EntryFileError, InvalidEntryError):
+            continue
+        there[entry.id] = entry
+    return there
 
 
 def is_shared(entry: Entry) -> bool:
@@ -113,20 +150,33 @@ def raise_if_not_ready(server: str, me: dict[str, Any]) -> None:
         )
 
 
-def move_of(free: Project, found: list[Entry], me: dict[str, Any]) -> Move:
+def move_of(
+    free: Project, found: dict[str, Entry], me: dict[str, Any], there: dict[str, Entry]
+) -> Move:
     reader = current_reader(free)
-    move = Move({one.id: one for one in found})
-    move.leave([one.id for one in found if not can_see(reader, one)], "for teams you are not in")
-    move.going = {
-        entry_id: as_signed_in(one, reader.email, me["email"])
-        for entry_id, one in move.going.items()
-    }
+    going = {one.id: as_signed_in(one, reader.email, me["email"]) for one in found.values()}
+    move = Move(going, there)
+    for one in list(going.values()):
+        if (free.decisions_folder / f"{one.id}.md").is_symlink():
+            # It could point at another project's, in a repo made to have this device send it.
+            move.leave([one.id], "kept as a link to another file")
+        elif one.id in there and not is_same_but_for_links(one, there[one.id]):
+            move.leave([one.id], f"{one.title!r}: {WORDED_DIFFERENTLY}")
+    hidden = [one.id for one in move.new() if not can_see(reader, found[one.id])]
+    move.leave(hidden, "for teams you are not in")
     if not me["is_admin"]:
-        others = [one.id for one in move.going.values() if not is_own(one, me["email"])]
+        others = [one.id for one in move.new() if not is_own(one, me["email"])]
         move.leave(others, "made with someone else; an admin can move them by running this too")
-        elsewhere = [one.id for one in move.going.values() if teams_missing(one, me)]
+        elsewhere = [one.id for one in move.new() if teams_missing(one, me)]
         move.leave(elsewhere, "for teams you are not in on Cloud; ask an admin to add you")
+    for one in move.new():
+        if size_of(one) > MOST_BYTES_AT_ONCE:
+            move.leave([one.id], f"{one.title!r}: too long for Cloud")
     return move
+
+
+def is_same_but_for_links(entry: Entry, other: Entry) -> bool:
+    return replace(entry, related=other.related, replaces=other.replaces) == other
 
 
 def as_signed_in(entry: Entry, here: str, on_cloud: str) -> Entry:
@@ -144,6 +194,10 @@ def is_own(entry: Entry, email: str) -> bool:
     )
 
 
+def is_own_or_admin(entry: Entry, me: dict[str, Any]) -> bool:
+    return bool(me["is_admin"]) or is_own(entry, me["email"])
+
+
 def teams_missing(entry: Entry, me: dict[str, Any]) -> list[str]:
     return [team for team in entry.teams if team not in me["teams"]]
 
@@ -152,20 +206,30 @@ def counted(number: int) -> str:
     return "1 decision" if number == 1 else f"{number} decisions"
 
 
-def is_agreed(free: Project, me: dict[str, Any], move: Move) -> bool:
+def is_agreed(free: Project, me: dict[str, Any], number: int, is_folder_named: bool) -> bool:
     print(
-        f"{counted(len(move.going))} will move to {me['organisation']} on Decreta Cloud, as the "
-        f"project {free.name}. Private decisions stay on this device."
+        f"{counted(number)} in {free.decisions_folder} will move to {me['organisation']} on "
+        f"Decreta Cloud, as the project {free.name}. Private decisions stay on this device."
     )
     if not sys.stdin.isatty():
+        if not is_inside(free) and not is_folder_named:
+            # The config is shared, so it alone must never have a device send another project's.
+            raise cloud.CloudError(
+                "That folder is outside this project. If its decisions belong to this project, "
+                f"name it too: --decisions {shlex.quote(str(free.decisions_folder))}"
+            )
         return True
     return input("Move them? [Y/n] ").strip().lower() in ("", "y", "yes")
+
+
+def is_inside(free: Project) -> bool:
+    return free.decisions_folder.is_relative_to(free.code_root.resolve())
 
 
 def prepare_teams(server: str, me: dict[str, Any], move: Move) -> None:
     """Only an admin gets here with teams missing. They join them, as someone who already
     reads those decisions, so that they still can."""
-    wanted = {team for one in move.going.values() for team in teams_missing(one, me)}
+    wanted = {team for one in move.new() for team in teams_missing(one, me)}
     if not wanted:
         return
     existing = cloud.request(server, "GET", admin.MEMBERS)["teams"]
@@ -176,85 +240,116 @@ def prepare_teams(server: str, me: dict[str, Any], move: Move) -> None:
             raise
         except cloud.CloudRefusedError as problem:
             wanted.discard(team)
-            named = [one.id for one in move.going.values() if team in one.teams]
+            named = [one.id for one in move.new() if team in one.teams]
             move.leave(named, f"for the team {team}: {problem}")
     if wanted:
         teams = [*me["teams"], *sorted(wanted)]
         admin.change(server, "PATCH", admin.address_of(server, me["email"]), {"teams": teams})
 
 
-def send(free: Project, server: str, me: dict[str, Any], move: Move) -> None:
-    """Oldest first, so most links are to what is already there. The rest are added once
-    everything is."""
+def send(
+    free: Project, server: str, me: dict[str, Any], move: Move, found: dict[str, Entry]
+) -> int:
+    """How many are newly there. Links to what is sent later are added once everything is."""
     stage_of = stages_in(free)
-    found = {one.id: one for one in read_folder(free.decisions_folder).entries}
-    is_all_own = all(is_own(one, me["email"]) for one in move.going.values())
-    address = f"/v1/projects/{free.name}/entries/bring-in{'' if is_all_own else '-for-others'}"
-    sent: dict[str, Entry] = {}
+    address = f"/v1/projects/{free.name}/entries/bring-in"
+    sent_count = 0
 
-    def post(entries: list[Entry]) -> None:
-        body = {
-            "entries": [
-                {"text": entry_as_text(one), "stage": stage_of(found[one.id])} for one in entries
-            ]
-        }
-        if is_all_own:
+    def post(entries: list[Entry]) -> list[str]:
+        """The ids the server already holds something else under."""
+        sent = [{"text": entry_as_text(one), "stage": stage_of(found[one.id])} for one in entries]
+        body = {"entries": sent}
+        if all(is_own(one, me["email"]) for one in entries):
             token = cloud.token_for(server)
-            cloud.request_with_token(server, token, "POST", address, body, TIMEOUT_SECONDS)
+            answer = cloud.request_with_token(server, token, "POST", address, body, TIMEOUT_SECONDS)
         else:
-            admin.change(server, "POST", address, body, TIMEOUT_SECONDS)
+            others = f"{address}-for-others"
+            answer = admin.change(server, "POST", others, body, TIMEOUT_SECONDS)
+        return list(answer["differs"])
 
-    while waiting := [one for one in in_order(move) if one.id not in sent]:
+    while waiting := move.new():
         batch = first_batch_of(waiting)
-        there = {*sent, *(one.id for one in batch)}
-        linked = [with_links_within(one, there, move) for one in batch]
+        ids = {one.id for one in batch}
+        linked = [with_links_within(one, ids, move) for one in batch]
+        refused: dict[str, str] = {}
         try:
-            post(linked)
+            differs = post(linked)
         except cloud.CloudRefusedError as problem:
-            refused = problem.answer.get("refused")
+            refused = problem.answer.get("refused", {})
+            differs = problem.answer.get("differs", [])
             if not refused:
                 raise
-            for entry_id, why in refused.items():
-                move.leave([entry_id], f"refused, {move.going[entry_id].title!r}: {why}")
+        for entry_id in differs:
+            move.leave([entry_id], f"{move.going[entry_id].title!r}: {WORDED_DIFFERENTLY}")
+        if refused:
+            # What was refused may only have been so for a link to what was just left.
+            for entry_id, why in refused.items() if not differs else ():
+                move.leave([entry_id], f"{move.going[entry_id].title!r}: {why}")
             continue
-        sent |= {one.id: one for one in linked}
+        move.there |= {one.id: one for one in linked if one.id not in differs}
+        sent_count += len(batch) - len(differs)
         if len(waiting) > len(batch):
-            print(f"Moved {len(sent)} of {len(move.going)}", flush=True)
+            print(f"Moved {sent_count}, {len(waiting) - len(batch)} to go", flush=True)
 
-    complete = [with_links_within(one, set(sent), move) for one in in_order(move)]
-    unfinished = [one for one in complete if one != sent[one.id]]
-    while unfinished:
-        batch = first_batch_of(unfinished)
-        post(batch)
-        unfinished = unfinished[len(batch) :]
+    add_links(me, move, post)
+    return sent_count
 
 
-def in_order(move: Move) -> list[Entry]:
-    return sorted(move.going.values(), key=lambda one: (one.decided_at, one.id))
+def add_links(me: dict[str, Any], move: Move, post: Callable[[list[Entry]], list[str]]) -> None:
+    """The server only ever adds to the links it has. One it does not take is left out, and
+    said by `report`, as the decision itself is there."""
+    changed = []
+    for one in move.going.values():
+        has = move.there[one.id]
+        wanted = with_links_within(one, set(), move)
+        if links_of(wanted) <= links_of(has) or not is_own_or_admin(one, me):
+            continue
+        related = tuple(dict.fromkeys([*has.related, *wanted.related]))
+        changed.append(replace(has, related=related, replaces=has.replaces or wanted.replaces))
+    while changed:
+        batch = first_batch_of(changed)
+        left_out: set[str] = set()
+        try:
+            left_out.update(post(batch))
+        except cloud.CloudRefusedError as problem:
+            left_out.update(problem.answer.get("refused", {}), problem.answer.get("differs", []))
+            if not left_out:
+                raise
+            changed = [one for one in changed if one.id not in left_out]
+            continue
+        move.there |= {one.id: one for one in batch if one.id not in left_out}
+        changed = changed[len(batch) :]
+
+
+def links_of(entry: Entry) -> set[str]:
+    return {*entry.related, *([entry.replaces] if entry.replaces else [])}
+
+
+def size_of(entry: Entry) -> int:
+    return len(json.dumps(entry_as_text(entry)))
 
 
 def first_batch_of(entries: list[Entry]) -> list[Entry]:
     batch: list[Entry] = []
     size = 0
     for entry in entries[:MOST_AT_ONCE]:
-        size += len(json.dumps(entry_as_text(entry)))
+        size += size_of(entry)
         if batch and size > MOST_BYTES_AT_ONCE:
             break
         batch.append(entry)
     return batch
 
 
-def with_links_within(entry: Entry, ids: set[str], move: Move) -> Entry:
-    """A link to what stays behind, or to what some of its readers may not see, is left out,
-    as the server refuses it: an id gives away its title."""
+def with_links_within(entry: Entry, batch: set[str], move: Move) -> Entry:
+    """With only the links to what is on the server or goes in the same batch, and that all its
+    readers may see, as the server refuses any other: an id gives away its title."""
 
     def is_kept(other_id: str | None) -> bool:
-        other = move.going.get(other_id or "")
+        other = move.there.get(other_id or "")
+        if other is None and other_id in batch:
+            other = move.going.get(other_id or "")
         return (
-            other is not None
-            and other_id in ids
-            and other_id != entry.id
-            and is_seen_by_every_reader_of(entry, other)
+            other is not None and other_id != entry.id and is_seen_by_every_reader_of(entry, other)
         )
 
     return replace(
@@ -264,28 +359,47 @@ def with_links_within(entry: Entry, ids: set[str], move: Move) -> Entry:
     )
 
 
-def put_away(free: Project, ids: Iterable[str]) -> None:
+def put_away(free: Project, move: Move, found: dict[str, Entry]) -> None:
     """A separate decisions repo is left as it is: it has its own history, and others use it."""
     folder = free.decisions_folder
-    if not folder.is_relative_to(free.code_root.resolve()):
+    if not is_inside(free):
         return
     kept = folder_in_decreta_home("moved", free.name)
-    kept.mkdir(parents=True, exist_ok=True)
-    for entry_id in ids:
-        shutil.move(file_for(folder, entry_id), file_for(kept, entry_id))
-    if not entry_files_in(folder) and (folder / "teams.json").is_file():
-        shutil.move(folder / "teams.json", kept / "teams.json")
-    if folder != (free.code_root / DEFAULT_FOLDER).resolve() and not any(folder.iterdir()):
-        folder.rmdir()
+    try:
+        kept.mkdir(parents=True, exist_ok=True)
+        for entry_id, entry in list(move.going.items()):
+            path = file_for(folder, entry_id)
+            if not path.exists():
+                continue
+            if entry_in_file(path) != found[entry_id]:
+                move.leave([entry_id], f"{entry.title!r}: changed here during the move")
+                continue
+            shutil.move(path, file_for(kept, entry_id))
+        if not entry_files_in(folder) and (folder / "teams.json").is_file():
+            shutil.move(folder / "teams.json", kept / "teams.json")
+        if folder != (free.code_root / DEFAULT_FOLDER).resolve() and not any(folder.iterdir()):
+            folder.rmdir()
+    except (OSError, EntryFileError) as problem:
+        print(f"All of it is on Cloud, but some files could not be put in {kept}: {problem}")
 
 
-def report(free: Project, me: dict[str, Any], move: Move) -> None:
-    if move.going:
-        print(f"Moved {counted(len(move.going))} to {me['organisation']}")
-        if free.decisions_folder.is_relative_to(free.code_root.resolve()):
+def report(free: Project, me: dict[str, Any], move: Move, sent_count: int) -> None:
+    if sent_count:
+        print(f"Moved {counted(sent_count)} to {me['organisation']}")
+        if is_inside(free):
             print(f"Their files are kept in {folder_in_decreta_home('moved', free.name)}")
     for why, number in Counter(move.why_staying).items():
         print(f"Not moved: {counted(number)} {why}")
+    short = [
+        one.title
+        for one in move.going.values()
+        if is_own_or_admin(one, me) and not links_of(one) <= links_of(move.there[one.id])
+    ]
+    if short:
+        print(
+            f"Without some of their links, to decisions not on Cloud or that not all their "
+            f"readers may see: {', '.join(short)}"
+        )
 
 
 def point_at(code_root: Path, server: str) -> None:
@@ -293,12 +407,10 @@ def point_at(code_root: Path, server: str) -> None:
     config = json.loads(path.read_text("utf-8"))
     if config.get("cloud"):
         return
-    folder = config.pop("decisions", DEFAULT_FOLDER)
+    # Kept when it is another folder, where teammates' devices may still hold decisions.
+    if Path(config.get("decisions", DEFAULT_FOLDER)) == Path(DEFAULT_FOLDER):
+        config.pop("decisions", None)
     config["cloud"] = server.rstrip("/")
-    is_inside = (code_root / folder).resolve().is_relative_to(code_root.resolve())
-    if is_inside and Path(folder) != Path(DEFAULT_FOLDER):
-        # Where a teammate's device may still hold decisions of its own.
-        config["decisions"] = folder
     path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     share_the_config(code_root)
     print("Commit .decreta and .gitignore, so your team's devices follow this project to Cloud")
