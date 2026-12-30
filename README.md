@@ -148,7 +148,7 @@ where the admin presses Allow; after that they work for an hour. Reading asks no
 | `decreta members change EMAIL` | `--role X`, `--team X` or `--no-teams`, `--can-unlock yes` |
 | `decreta members remove EMAIL`, `sign-out EMAIL` | Remove someone and their seat, or sign them out everywhere |
 | `decreta teams`, `teams add X`, `rename X Y`, `remove X` | The organisation's teams |
-| `decreta organisation`, `organisation rename X`, `rules` | Its name, and who may unlock decisions or change who sees them |
+| `decreta organisation`, `organisation rename X` | Its name, and the rules on who may unlock decisions, which only the web app changes |
 | `decreta billing`, `billing subscribe yearly` | The plan, or the page to pay on; a person enters the card |
 
 Each decision is sent the moment it is recorded (and kept to send later if the server is

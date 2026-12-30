@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from decreta import browser_login, cloud
+from decreta import admin, browser_login, cloud
 from decreta.admin import PERMITS_FILE
 from decreta.cli import main
 
@@ -25,7 +25,7 @@ class Server:
         self, address: str, token: str | None, method: str, path: str, body: Any = None
     ) -> Any:
         if method == "GET":
-            assert token == "device"
+            assert token in ("device", "device in another")
             return {
                 "/v1/me": {"organisation": "shop", "is_admin": self.is_admin},
                 MEMBERS: {"members": [BOB], "teams": ["web", "ops"]},
@@ -38,8 +38,6 @@ class Server:
         if token != self.good_permit:
             raise cloud.CloudSignedOutError("An admin must allow this in the browser first")
         self.changes.append((token, method, path, body))
-        if path == "/v1/organisation/rules":
-            return body
         return {**BOB, **(body or {})}
 
 
@@ -88,20 +86,40 @@ def test_adding_a_member_asks_once_an_hour(server: Server, allowed: list[str]) -
 
 
 def test_a_permission_that_ended_is_asked_for_again(server: Server, allowed: list[str]) -> None:
-    cloud.save_token(SERVER, "ended", PERMITS_FILE)
+    cloud.save_token(admin.kept_as(SERVER), "ended", PERMITS_FILE)
     assert run("members", "remove", "BOB@x.com") == 0
     assert allowed == ["Press Allow"]
     assert server.changes == [("permit-1", "DELETE", f"{MEMBERS}/7", None)]
 
 
+def test_signing_in_to_another_organisation_leaves_the_permission_behind(
+    server: Server, allowed: list[str]
+) -> None:
+    assert run("teams", "add", "ops") == 0
+    cloud.save_token(SERVER, "device in another")
+    server.good_permit = "permit-2"
+    assert run("teams", "add", "web") == 0
+    assert allowed == ["Press Allow"] * 2
+    assert [token for token, *_ in server.changes] == ["permit-1", "permit-2"]
+
+    cloud.save_token(SERVER, "device in a third")
+    assert cloud.token_for(admin.kept_as(SERVER), PERMITS_FILE) is None
+
+
+def test_a_server_without_these_commands_says_so(
+    server: Server, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(browser_login, "answer_from_browser", lambda *_, **__: {"token": "x"})
+    assert run("teams", "add", "ops") == 1
+    assert "too old for this command" in capsys.readouterr().err
+
+
 def test_only_what_is_asked_for_changes(server: Server, allowed: list[str]) -> None:
     assert run("members", "change", "bob@x.com", "--no-teams") == 0
     assert run("members", "change", "bob@x.com", "--can-unlock", "no") == 0
-    assert run("organisation", "rules", "--agents-may-unlock", "yes") == 0
     assert [body for *_, body in server.changes] == [
         {"teams": []},
         {"can_unlock": False},
-        {"unlock_decrees_by": "any_member", "agents_may_unlock": True},
     ]
 
 
@@ -127,7 +145,7 @@ def test_a_browser_in_another_organisation_changes_nothing(
     monkeypatch.setattr(browser_login, "answer_from_browser", lambda *_, **__: given)
     assert run("teams", "add", "ops") == 1
     assert "the browser is in elsewhere" in capsys.readouterr().err
-    assert not server.changes and cloud.token_for(SERVER, PERMITS_FILE) is None
+    assert not server.changes and cloud.token_for(admin.kept_as(SERVER), PERMITS_FILE) is None
 
 
 def test_someone_who_is_no_admin_is_told_at_once(
@@ -144,6 +162,5 @@ def test_a_mistake_changes_nothing(
 ) -> None:
     assert run("members", "remove", "nobody@x.com") == 1
     assert run("members", "change", "bob@x.com") == 1
-    assert run("organisation", "rules") == 1
     assert "Nobody in your organisation has the email" in capsys.readouterr().err
     assert not allowed and not server.changes

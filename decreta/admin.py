@@ -7,6 +7,7 @@ token, and nothing but these commands uses it.
 """
 
 import argparse
+import hashlib
 import urllib.parse
 from collections.abc import Callable
 from typing import Any
@@ -15,8 +16,6 @@ from decreta import cloud
 
 PERMITS_FILE = "admin-permits.json"
 ROLES = ("admin", "editor", "viewer")
-WHO_MAY_UNLOCK = ("author_or_admin", "any_member", "chosen_members")
-WHO_MAY_CHANGE_VISIBILITY = ("author_or_admin", "any_member")
 YES_OR_NO = {"yes": True, "no": False}
 MEMBERS, TEAMS = "/v1/organisation/members", "/v1/organisation/teams"
 
@@ -68,10 +67,6 @@ def add_commands(subcommands: Any, run_with_server: Callable[[Run], Any]) -> Non
     )
     in_organisation = organisation.add_subparsers()
     command(in_organisation, "rename", rename_organisation, "rename it").add_argument("name")
-    rules = command(in_organisation, "rules", change_rules, "change who may do what")
-    rules.add_argument("--unlock-decrees-by", choices=WHO_MAY_UNLOCK)
-    rules.add_argument("--agents-may-unlock", choices=YES_OR_NO)
-    rules.add_argument("--change-visibility-by", choices=WHO_MAY_CHANGE_VISIBILITY)
 
     billing = command(subcommands, "billing", show_billing, "your Decreta Cloud plan")
     subscribe = command(
@@ -159,36 +154,18 @@ def remove_team(server: str, options: argparse.Namespace) -> None:
 
 def show_organisation(server: str, options: argparse.Namespace) -> None:
     print_organisation(cloud.request(server, "GET", "/v1/organisation"))
+    print("An admin changes the rules in the web app, under Settings")
 
 
 def print_organisation(organisation: dict[str, Any]) -> None:
     print(f"{organisation['name']}: {organisation['seats_used']} members")
-    print_rules(organisation["rules"])
-
-
-def print_rules(rules: dict[str, Any]) -> None:
-    for name, value in rules.items():
+    for name, value in organisation["rules"].items():
         said = {True: "yes", False: "no"}.get(value, value)
         print(f"  {name.replace('_', '-')}: {said}")
 
 
 def rename_organisation(server: str, options: argparse.Namespace) -> None:
     print_organisation(change(server, "PUT", "/v1/organisation/name", {"name": options.name}))
-
-
-def change_rules(server: str, options: argparse.Namespace) -> None:
-    asked = {
-        "unlock_decrees_by": options.unlock_decrees_by,
-        "agents_may_unlock": YES_OR_NO.get(options.agents_may_unlock),
-        "change_visibility_by": options.change_visibility_by,
-    }
-    new = {name: value for name, value in asked.items() if value is not None}
-    if not new:
-        raise ValueError(
-            "Say what to change: --unlock-decrees-by, --agents-may-unlock or --change-visibility-by"
-        )
-    now = cloud.request(server, "GET", "/v1/organisation")["rules"]
-    print_rules(change(server, "PUT", "/v1/organisation/rules", {**now, **new}))
 
 
 def show_billing(server: str, options: argparse.Namespace) -> None:
@@ -206,7 +183,7 @@ def start_subscription(server: str, options: argparse.Namespace) -> None:
 
 def change(server: str, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
     """Asks an admin in the browser first, unless they did within the hour."""
-    permit = cloud.token_for(server, PERMITS_FILE)
+    permit = cloud.token_for(kept_as(server), PERMITS_FILE)
     if permit:
         try:
             return cloud.request_with_token(server, permit, method, path, body)
@@ -224,10 +201,19 @@ def new_permit(server: str) -> str:
         raise cloud.CloudError(f"Only an admin of {me['organisation']} can do this")
     given = browser_login.answer_from_browser(server, "Press Allow", admin="1")
     # The browser can be signed in to another of the person's organisations.
-    if given.get("organisation") != me["organisation"]:
+    if "organisation" not in given:
+        raise cloud.CloudError(f"{server} is too old for this command; use the web app")
+    if given["organisation"] != me["organisation"]:
         raise cloud.CloudError(
             f"This device is connected to {me['organisation']}, but the browser is in "
-            f"{given.get('organisation')}. Switch organisation there, and run it again"
+            f"{given['organisation']}. Switch organisation there, and run it again"
         )
-    cloud.save_token(server, given["token"], PERMITS_FILE)
+    cloud.save_token(kept_as(server), given["token"], PERMITS_FILE)
     return str(given["token"])
+
+
+def kept_as(server: str) -> str:
+    """By the device's token too, which belongs to one organisation, so after signing in to
+    another its permission is never used there."""
+    token = cloud.token_for(server) or ""
+    return f"{server.rstrip('/')} {hashlib.sha256(token.encode()).hexdigest()[:16]}"
