@@ -343,3 +343,15 @@ def test_plain_setup_names_what_will_not_move(
 
     assert main(["setup"]) == 0
     assert "'mine': already on Cloud with other wording" in capsys.readouterr().out
+
+
+def test_a_file_waits_for_a_decision_only_a_teammate_has(
+    server: Server, free: Path, private_home: Path
+) -> None:
+    mine = decide(free, "mine", replaces="2026-11-21-bobs")
+    private = an_entry(id="2026-11-21-private", visibility="private")
+    save_entry(private_home / "private" / "shop", private)
+    decide(free, "names-a-private-one", related=(private.id,))
+
+    assert main(["setup", "--cloud", SERVER]) == 0
+    assert [path.stem for path in entry_files_in(free / ".decreta")] == [mine.id]

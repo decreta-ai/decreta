@@ -231,6 +231,14 @@ def push_unsent(project: Project) -> None:
         write_json(path, {"ids": unsent})
 
 
+def move_to_topic(project: Project, entry_id: str, chosen: dict[str, str]) -> None:
+    """The server moves it, as only it has every topic as it is now: one sent from here could
+    undo what a teammate has just filed."""
+    push_unsent(project)
+    call(project, "PUT", f"entries/{entry_id}/topic", chosen)
+    pull_changes(project)
+
+
 def report_my_stages(project: Project) -> None:
     """Only my machine knows whether my branch was pushed, merged or deleted, so teammates
     rely on this report to know whether my decision still stands."""
@@ -243,7 +251,13 @@ def report_my_stages(project: Project) -> None:
         stage = stage_of_mine(entry)
         if stages.get(entry.id) == stage:
             continue
-        call(project, "PUT", f"entries/{entry.id}/stage", {"stage": stage})
+        try:
+            call(project, "PUT", f"entries/{entry.id}/stage", {"stage": stage})
+        except CloudSignedOutError:
+            raise
+        except CloudRefusedError:
+            # Such as one that is gone from the server, which the pull that follows finds out.
+            continue
         stages[entry.id] = stage
         write_json(project.decisions_folder / STAGES_FILE, stages)
 

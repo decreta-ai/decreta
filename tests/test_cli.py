@@ -315,6 +315,8 @@ def test_a_decision_moves_between_topics_by_name_even_when_locked(
 
     assert main(["update", an_entry_id, "--topic", "Payments"]) == 0
     assert topics_of(alice) == {"Payments": [an_entry_id]}
+    # On no branch, so it does not go when this branch is deleted.
+    assert [one.branch for one in entries_in(alice) if one.type == "topic"] == [None]
     assert main(["update", an_entry_id, "--topic", "Queues"]) == 0
     assert topics_of(alice) == {"Queues": [an_entry_id]}
     assert main(["update", an_entry_id, "--topic", "payments"]) == 0
@@ -333,5 +335,5 @@ def test_a_private_decision_is_never_named_by_a_topic(
     entry_id = capsys.readouterr().out.split()[0]
 
     assert main(["update", entry_id, "--topic", "Payments"]) == 1
-    assert "Not everyone who sees that topic" in capsys.readouterr().err
+    assert "A private decision cannot be in a topic" in capsys.readouterr().err
     assert entries_in(alice) == []

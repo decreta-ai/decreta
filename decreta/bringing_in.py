@@ -375,7 +375,7 @@ def put_away(free: Project, move: Move, found: dict[str, Entry]) -> None:
         kept.mkdir(parents=True, exist_ok=True)
         for entry_id, entry in list(move.going.items()):
             path = file_for(folder, entry_id)
-            if not path.exists() or is_waiting_for_a_link(entry, move, found):
+            if not path.exists() or is_waiting_for_a_link(free, entry, move):
                 continue
             if entry_in_file(path) != found[entry_id]:
                 move.leave([entry_id], f"{entry.title!r}: changed here during the move")
@@ -389,11 +389,14 @@ def put_away(free: Project, move: Move, found: dict[str, Entry]) -> None:
         print(f"All of it is on Cloud, but some files could not be put in {kept}: {problem}")
 
 
-def is_waiting_for_a_link(entry: Entry, move: Move, found: dict[str, Entry]) -> bool:
+def is_waiting_for_a_link(free: Project, entry: Entry, move: Move) -> bool:
     """Its file stays, so that running this again, once what it links to is on Cloud, adds the
-    link."""
+    link. A teammate's device may be the one that brings it. A private one never comes."""
     missing = links_of(entry) - links_of(move.there[entry.id])
-    return any(other in found and other not in move.there for other in missing)
+    return any(
+        other not in move.there and not file_for(free.private_folder, other).exists()
+        for other in missing
+    )
 
 
 def report(free: Project, me: dict[str, Any], move: Move, sent_count: int) -> None:
@@ -404,7 +407,7 @@ def report(free: Project, me: dict[str, Any], move: Move, sent_count: int) -> No
     for why, number in Counter(move.why_staying).items():
         print(f"Not moved: {counted(number)} {why}")
     short = [
-        one.title
+        one
         for one in move.going.values()
         if one.id in move.there
         and is_own_or_admin(one, me)
@@ -413,8 +416,10 @@ def report(free: Project, me: dict[str, Any], move: Move, sent_count: int) -> No
     if short:
         print(
             f"Without some of their links, to decisions not on Cloud or that not all their "
-            f"readers may see: {', '.join(short)}. Run this again once those are there"
+            f"readers may see: {', '.join(one.title for one in short)}"
         )
+        if any(is_waiting_for_a_link(free, one, move) for one in short):
+            print("Run this again once those decisions are on Cloud, to add the links")
 
 
 def point_at(code_root: Path, server: str) -> None:

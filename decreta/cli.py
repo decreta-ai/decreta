@@ -265,17 +265,27 @@ def move_to_topic(project: Project, decision: Entry, named: str | None) -> None:
     """A decree can be moved too: its topic holds the link, so the decree itself is unchanged."""
     if decision.type == "topic":
         raise CommandError("A topic cannot be put in a topic")
-    person = current_reader(project).email
+    if decision.visibility == "private":
+        raise CommandError("A private decision cannot be in a topic, as others see the topic")
+    name = None if named is None else named.strip()
+    if name == "":
+        raise CommandError("Name the topic, or use --no-topic to take it out of its topic")
     known = [one for one in entries_for(project, stages_in(project)) if one.type == "topic"]
-    to = None
-    if named is not None:
-        name = named.strip()
-        if not name:
-            raise CommandError("Name the topic, or use --no-topic to take it out of its topic")
-        to = next((one for one in known if name.casefold() in (one.id, one.title.casefold())), None)
-        to = to or topics.new_topic(project, name, person, branch_to_record_on(project))
-        if not is_seen_by_every_reader_of(to, decision):
-            raise CommandError("Not everyone who sees that topic may see this decision")
+    by_name = [one for one in known if name and name.casefold() in (one.id, one.title.casefold())]
+    to = by_name[0] if by_name else None
+    if project.cloud_server:
+        chosen = {"topic": to.id} if to else {"new_topic": name} if name else {}
+        try:
+            cloud.move_to_topic(project, decision.id, chosen)
+        except cloud.CloudError as problem:
+            raise CommandError(f"Not moved: {problem}") from problem
+        return
+    person = current_reader(project).email
+    if name and to is None:
+        # On no branch, or it would go with the branch and leave the decision in no topic.
+        to = topics.new_topic(project, name, person, branch=None)
+    if to and not is_seen_by_every_reader_of(to, decision):
+        raise CommandError("Not everyone who sees that topic may see this decision")
     changed = topics.topics_changed_by_moving(decision.id, known, to, person)
     for topic in changed:
         unlocked(topic)
