@@ -178,7 +178,7 @@ def parser() -> argparse.ArgumentParser:
     login.add_argument(
         "--paste-token",
         action="store_true",
-        help="ask for a personal token instead of opening a browser, for a machine without one",
+        help="ask for a personal token instead of opening a browser, for a device without one",
     )
     login.add_argument("--token", help="the personal token itself, for scripts")
     login.set_defaults(run=run_login)

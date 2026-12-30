@@ -134,8 +134,8 @@ decreta login   # opens your browser: sign in, or start your team, and press Con
 decreta setup --cloud https://app.decreta.ai --project shop
 ```
 
-An agent can run both for you; the only step left to a person is that click. On a machine with
-no browser, `decreta login --paste-token` asks for a token made under "Connect a machine" in the
+An agent can run both for you; the only step left to a person is that click. On a device with
+no browser, `decreta login --paste-token` asks for a token made under "Connect a device" in the
 web app.
 
 Each decision is sent the moment it is recorded (and kept to send later if the server is
