@@ -59,6 +59,10 @@ class CloudUnreachableError(CloudError):
 class CloudRefusedError(CloudError):
     """The server answered and said no; sending the same thing again will not help."""
 
+    def __init__(self, message: str, answer: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.answer = answer or {}
+
 
 class CloudSignedOutError(CloudRefusedError):
     """The token is not valid, or not any more."""
@@ -309,6 +313,7 @@ def request_with_token(
     method: str,
     path: str,
     body: dict[str, Any] | None = None,
+    timeout: float = TIMEOUT_SECONDS,
 ) -> Any:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers = {"Content-Type": "application/json"}
@@ -316,22 +321,25 @@ def request_with_token(
         headers["Authorization"] = f"Bearer {token}"
     call = urllib.request.Request(server.rstrip("/") + path, data, headers, method=method)
     try:
-        with OPENER_REFUSING_REDIRECTS.open(call, timeout=TIMEOUT_SECONDS) as response:
+        with OPENER_REFUSING_REDIRECTS.open(call, timeout=timeout) as response:
             return json.loads(response.read() or b"{}")
     except urllib.error.HTTPError as refusal:
         if refusal.code >= 500:
             raise CloudUnreachableError(f"{server} is having trouble") from refusal
         kind = CloudSignedOutError if refusal.code == 401 else CloudRefusedError
-        raise kind(error_message_in(refusal)) from refusal
+        answer = answer_in(refusal)
+        message = str(answer.get("error") or f"the server answered {refusal.code}")
+        raise kind(message, answer) from refusal
     except (urllib.error.URLError, TimeoutError, OSError) as problem:
         raise CloudUnreachableError(f"{server} could not be reached") from problem
 
 
-def error_message_in(refusal: urllib.error.HTTPError) -> str:
+def answer_in(refusal: urllib.error.HTTPError) -> dict[str, Any]:
     try:
-        return str(json.loads(refusal.read())["error"])
-    except (ValueError, KeyError, TypeError):
-        return f"the server answered {refusal.code}"
+        answer = json.loads(refusal.read())
+    except ValueError:
+        return {}
+    return answer if isinstance(answer, dict) else {}
 
 
 def token_for(server: str, file: str = TOKENS_FILE) -> str | None:

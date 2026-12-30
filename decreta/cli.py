@@ -160,7 +160,10 @@ def parser() -> argparse.ArgumentParser:
     setup.add_argument("--project", help="the project's name (default: this folder's name)")
     setup.add_argument("--decisions", help="the decisions folder (default: .decreta)")
     setup.add_argument("--decisions-remote", help=argparse.SUPPRESS)
-    setup.add_argument("--cloud", help="share live through this Decreta Cloud server instead")
+    setup.add_argument(
+        "--cloud",
+        help="share live through this Decreta Cloud server, moving the decisions made so far",
+    )
     setup.add_argument("--command", default=decreta_command(), help="how hooks run Decreta")
     setup.add_argument(
         "--tools",
@@ -325,6 +328,9 @@ def run_setup(options: argparse.Namespace) -> None:
     raise_if_bad_project_name(project)
     if options.cloud:
         raise_if_not_https(options.cloud)
+    if not is_moved_to_cloud(code_root, options):
+        print("Nothing moved; this project stays on the free version")
+        return
     added = set_up(code_root, project, decisions, options.command, options.tools, options.cloud)
     for path in added:
         print(f"Hooks added to {path.relative_to(code_root)}")
@@ -338,6 +344,35 @@ def run_setup(options: argparse.Namespace) -> None:
         print(note)
     offer_search_by_meaning()
     print(READY)
+
+
+def is_moved_to_cloud(code_root: Path, options: argparse.Namespace) -> bool:
+    """False only when the person was asked and wants to stay on the free version."""
+    # Imported here, as every hook starts through this file and needs none of it.
+    from decreta import bringing_in
+
+    try:
+        existing = find_project(code_root)
+    except NotAnDecretaProjectError:
+        return True
+    if existing.code_root != code_root:
+        return True
+    server = options.cloud or existing.cloud_server
+    if server is None:
+        return True
+    if options.cloud and existing.cloud_server not in (None, options.cloud.rstrip("/")):
+        raise CommandError(f"This project is already on {existing.cloud_server}")
+    if options.cloud and options.project not in (None, existing.name):
+        raise CommandError(
+            f"This project is called {existing.name} already; leave out --project to keep its name"
+        )
+    try:
+        is_moved = bringing_in.bring_in(code_root, server, is_asked_for=bool(options.cloud))
+    except cloud.CloudError as problem:
+        raise CommandError(
+            f"{problem}\nThe move is not finished, and nothing is lost. Run this again to carry on"
+        ) from problem
+    return is_moved or existing.cloud_server is not None
 
 
 # The last line of setup. Agents are asked to pass it on, never to star for the person.

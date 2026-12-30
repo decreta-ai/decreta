@@ -134,6 +134,11 @@ decreta login   # opens your browser: sign in, or start your team, and press Con
 decreta setup --cloud https://app.decreta.ai --project shop
 ```
 
+Already using the free version? Leave out `--project`: the same command moves the project's
+decisions to Cloud, with their dates, authors, links and locks. You move your own, and an admin
+can move the whole team's. Private ones stay on your machine, and copies of the files that moved
+are kept in `~/.decreta/moved`. If it stops half way, nothing is lost: run it again.
+
 An agent can run both for you; the only step left to a person is that click. On a device with
 no browser, `decreta login --paste-token` asks for a token made under "Connect a device" in the
 web app.
