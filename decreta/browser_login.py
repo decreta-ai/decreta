@@ -1,7 +1,7 @@
-"""Signing in with one click: the browser asks the person to connect this computer, then hands
+"""Signing in with one click: the browser asks the person to connect this device, then hands
 this command a one-time code, which it trades for a token of its own.
 
-The code comes back to this computer alone, so a link sent by someone else can never connect
+The code comes back to this device alone, so a link sent by someone else can never connect
 theirs, and it is worth nothing without the secret that never left this command.
 """
 
@@ -71,7 +71,7 @@ def listener_for(
 
         def show(self, answer: str | cloud.CloudError) -> None:
             if isinstance(answer, cloud.CloudError):
-                return self.say(400, f"This computer is not connected: {answer}")
+                return self.say(400, f"This device is not connected: {answer}")
             self.send_response(303)
             self.send_header("Location", f"{server}/connected")
             self.end_headers()
