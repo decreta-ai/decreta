@@ -393,10 +393,8 @@ def is_waiting_for_a_link(free: Project, entry: Entry, move: Move) -> bool:
     """Its file stays, so that running this again, once what it links to is on Cloud, adds the
     link. A teammate's device may be the one that brings it. A private one never comes."""
     missing = links_of(entry) - links_of(move.there[entry.id])
-    return any(
-        other not in move.there and not file_for(free.private_folder, other).exists()
-        for other in missing
-    )
+    private = {path.stem for path in entry_files_in(free.private_folder)}
+    return any(other not in move.there and other not in private for other in missing)
 
 
 def report(free: Project, me: dict[str, Any], move: Move, sent_count: int) -> None:

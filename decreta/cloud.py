@@ -236,7 +236,9 @@ def move_to_topic(project: Project, entry_id: str, chosen: dict[str, str]) -> No
     undo what a teammate has just filed."""
     push_unsent(project)
     call(project, "PUT", f"entries/{entry_id}/topic", chosen)
-    pull_changes(project)
+    # It is moved by now, so a pull that fails is left to the next one.
+    with contextlib.suppress(CloudError):
+        pull_changes(project)
 
 
 def report_my_stages(project: Project) -> None:
