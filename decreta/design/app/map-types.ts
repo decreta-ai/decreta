@@ -8,7 +8,7 @@ export type Person = {
 };
 export type Comment = { author: Person; text: string; at: string };
 
-export type HistoryAction = "recorded" | "reworded" | "locked" | "unlocked" | "visibility_changed";
+export type HistoryAction = "recorded" | "brought_in" | "reworded" | "locked" | "unlocked" | "visibility_changed";
 
 // Who changed a decision, what they did and when, newest first.
 export type HistoryEvent = { action: HistoryAction; by: Person; at: string };

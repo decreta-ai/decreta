@@ -93,6 +93,7 @@ setup` writes fire there as they do in the terminal.
 | --- | --- |
 | `decreta record` | Record a decision; `--tag X` for a label, `--related ID` to link another entry, `--replaces ID` when it takes over from one |
 | `decreta update ID` | Change a decision in place, with `--why` if the reason matters; `--tag X` and `--related ID` add more |
+| `decreta update ID --topic NAME` | Move a decision to another topic, or a new one; `--no-topic` takes it out |
 | `decreta list`, `show ID` | The entries you may see; `--path X` for only those about a file or folder, `--brief` for just id and title (no stage or lock status; `show ID` for that) |
 | `decreta history ID` | How an entry changed, and what it replaced; fetched on demand, never shown automatically |
 | `decreta context` | What an agent is told at the start of a session |
@@ -133,6 +134,11 @@ Point a repo at it:
 decreta login   # opens your browser: sign in, or start your team, and press Connect
 decreta setup --cloud https://app.decreta.ai --project shop
 ```
+
+Already using the free version? Leave out `--project`: the same command moves the project's
+decisions to Cloud, with their dates, authors, links and locks. You move your own, and an admin
+can move the whole team's. Private ones stay on your machine, and copies of the files that moved
+are kept in `~/.decreta/moved`. If it stops half way, nothing is lost: run it again.
 
 An agent can run both for you; the only step left to a person is that click. On a device with
 no browser, `decreta login --paste-token` asks for a token made under "Connect a device" in the

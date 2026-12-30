@@ -22,7 +22,13 @@ class Server:
         self.is_admin = True
 
     def __call__(
-        self, address: str, token: str | None, method: str, path: str, body: Any = None
+        self,
+        address: str,
+        token: str | None,
+        method: str,
+        path: str,
+        body: Any = None,
+        timeout: float = 3,
     ) -> Any:
         if method == "GET":
             assert token in ("device", "device in another")

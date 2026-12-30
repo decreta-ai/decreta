@@ -290,3 +290,24 @@ def test_setting_up_with_a_project_name_that_leaves_decretas_folders_is_refused(
 
     assert main(["setup", "--project", "../escape", "--cloud", SERVER]) == 1
     assert "is not allowed" in capsys.readouterr().err
+
+
+def test_a_refused_stage_does_not_stop_the_rest_of_the_sync(
+    cloud_project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such as when the project was deleted: the copies held here must still be checked."""
+    save_entry(cloud_project.decisions_folder, an_entry(id="gone", branch=None))
+    asked: list[str] = []
+
+    def call(project: Project, method: str, path: str, body: Any = None) -> Any:
+        asked.append(path)
+        if path.endswith("/stage"):
+            raise cloud.CloudRefusedError("No such entry")
+        return changes([]) if path.startswith("entries?") else {"gone": ["gone"]}
+
+    monkeypatch.setattr(cloud, "call", call)
+    monkeypatch.setattr(cloud, "record_my_teams", lambda project: None)
+
+    assert cloud.catch_up(cloud_project) == "Decisions up to date"
+    assert "entries/gone/stage" in asked
+    assert ids_held_in(cloud_project) == []

@@ -59,6 +59,10 @@ class CloudUnreachableError(CloudError):
 class CloudRefusedError(CloudError):
     """The server answered and said no; sending the same thing again will not help."""
 
+    def __init__(self, message: str, answer: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.answer = answer or {}
+
 
 class CloudSignedOutError(CloudRefusedError):
     """The token is not valid, or not any more."""
@@ -227,6 +231,16 @@ def push_unsent(project: Project) -> None:
         write_json(path, {"ids": unsent})
 
 
+def move_to_topic(project: Project, entry_id: str, chosen: dict[str, str]) -> None:
+    """The server moves it, as only it has every topic as it is now: one sent from here could
+    undo what a teammate has just filed."""
+    push_unsent(project)
+    call(project, "PUT", f"entries/{entry_id}/topic", chosen)
+    # It is moved by now, so a pull that fails is left to the next one.
+    with contextlib.suppress(CloudError):
+        pull_changes(project)
+
+
 def report_my_stages(project: Project) -> None:
     """Only my machine knows whether my branch was pushed, merged or deleted, so teammates
     rely on this report to know whether my decision still stands."""
@@ -239,7 +253,13 @@ def report_my_stages(project: Project) -> None:
         stage = stage_of_mine(entry)
         if stages.get(entry.id) == stage:
             continue
-        call(project, "PUT", f"entries/{entry.id}/stage", {"stage": stage})
+        try:
+            call(project, "PUT", f"entries/{entry.id}/stage", {"stage": stage})
+        except CloudSignedOutError:
+            raise
+        except CloudRefusedError:
+            # Such as one that is gone from the server, which the pull that follows finds out.
+            continue
         stages[entry.id] = stage
         write_json(project.decisions_folder / STAGES_FILE, stages)
 
@@ -309,6 +329,7 @@ def request_with_token(
     method: str,
     path: str,
     body: dict[str, Any] | None = None,
+    timeout: float = TIMEOUT_SECONDS,
 ) -> Any:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers = {"Content-Type": "application/json"}
@@ -316,22 +337,25 @@ def request_with_token(
         headers["Authorization"] = f"Bearer {token}"
     call = urllib.request.Request(server.rstrip("/") + path, data, headers, method=method)
     try:
-        with OPENER_REFUSING_REDIRECTS.open(call, timeout=TIMEOUT_SECONDS) as response:
+        with OPENER_REFUSING_REDIRECTS.open(call, timeout=timeout) as response:
             return json.loads(response.read() or b"{}")
     except urllib.error.HTTPError as refusal:
         if refusal.code >= 500:
             raise CloudUnreachableError(f"{server} is having trouble") from refusal
         kind = CloudSignedOutError if refusal.code == 401 else CloudRefusedError
-        raise kind(error_message_in(refusal)) from refusal
+        answer = answer_in(refusal)
+        message = str(answer.get("error") or f"the server answered {refusal.code}")
+        raise kind(message, answer) from refusal
     except (urllib.error.URLError, TimeoutError, OSError) as problem:
         raise CloudUnreachableError(f"{server} could not be reached") from problem
 
 
-def error_message_in(refusal: urllib.error.HTTPError) -> str:
+def answer_in(refusal: urllib.error.HTTPError) -> dict[str, Any]:
     try:
-        return str(json.loads(refusal.read())["error"])
-    except (ValueError, KeyError, TypeError):
-        return f"the server answered {refusal.code}"
+        answer = json.loads(refusal.read())
+    except ValueError:
+        return {}
+    return answer if isinstance(answer, dict) else {}
 
 
 def token_for(server: str, file: str = TOKENS_FILE) -> str | None:

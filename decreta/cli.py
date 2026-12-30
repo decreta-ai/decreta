@@ -109,6 +109,11 @@ def parser() -> argparse.ArgumentParser:
         default=[],
         help="add a PR, ticket or link, or commit:SHA once its code is committed",
     )
+    topic = update.add_mutually_exclusive_group()
+    topic.add_argument(
+        "--topic", help="move it to this topic, by name or id; a new name makes a new topic"
+    )
+    topic.add_argument("--no-topic", action="store_true", help="take it out of its topic")
     update.set_defaults(run=run_update)
 
     show = subcommands.add_parser("show", help="print one entry")
@@ -160,7 +165,10 @@ def parser() -> argparse.ArgumentParser:
     setup.add_argument("--project", help="the project's name (default: this folder's name)")
     setup.add_argument("--decisions", help="the decisions folder (default: .decreta)")
     setup.add_argument("--decisions-remote", help=argparse.SUPPRESS)
-    setup.add_argument("--cloud", help="share live through this Decreta Cloud server instead")
+    setup.add_argument(
+        "--cloud",
+        help="share live through this Decreta Cloud server, moving the decisions made so far",
+    )
     setup.add_argument("--command", default=decreta_command(), help="how hooks run Decreta")
     setup.add_argument(
         "--tools",
@@ -231,6 +239,13 @@ def run_record(options: argparse.Namespace) -> None:
 
 def run_update(options: argparse.Namespace) -> None:
     project = this_project()
+    if options.topic is not None or options.no_topic:
+        move_to_topic(project, existing_entry(project, options.id), options.topic)
+        if not any([options.title, options.body, options.why]) and not any(
+            [options.tag, options.related, options.source]
+        ):
+            print(options.id)
+            return
     entry = unlocked(existing_entry(project, options.id))
     changed = as_changed(
         entry, options.title or entry.title, options.body or entry.body, options.why
@@ -244,6 +259,38 @@ def run_update(options: argparse.Namespace) -> None:
     save(project, with_agent_session(with_contributor(changed, current_reader(project).email)))
     print(entry.id)
     print_decisions_near(project, changed)
+
+
+def move_to_topic(project: Project, decision: Entry, named: str | None) -> None:
+    """A decree can be moved too: its topic holds the link, so the decree itself is unchanged."""
+    if decision.type == "topic":
+        raise CommandError("A topic cannot be put in a topic")
+    if decision.visibility == "private":
+        raise CommandError("A private decision cannot be in a topic, as others see the topic")
+    name = None if named is None else named.strip()
+    if name == "":
+        raise CommandError("Name the topic, or use --no-topic to take it out of its topic")
+    known = [one for one in entries_for(project, stages_in(project)) if one.type == "topic"]
+    by_name = [one for one in known if name and name.casefold() in (one.id, one.title.casefold())]
+    to = by_name[0] if by_name else None
+    if project.cloud_server:
+        chosen = {"topic": to.id} if to else {"new_topic": name} if name else {}
+        try:
+            cloud.move_to_topic(project, decision.id, chosen)
+        except cloud.CloudError as problem:
+            raise CommandError(f"Not moved: {problem}") from problem
+        return
+    person = current_reader(project).email
+    if name and to is None:
+        # On no branch, or it would go with the branch and leave the decision in no topic.
+        to = topics.new_topic(project, name, person, branch=None)
+    if to and not is_seen_by_every_reader_of(to, decision):
+        raise CommandError("Not everyone who sees that topic may see this decision")
+    changed = topics.topics_changed_by_moving(decision.id, known, to, person)
+    for topic in changed:
+        unlocked(topic)
+    for topic in changed:
+        save(project, topic)
 
 
 def print_decisions_near(project: Project, entry: Entry) -> None:
@@ -325,6 +372,9 @@ def run_setup(options: argparse.Namespace) -> None:
     raise_if_bad_project_name(project)
     if options.cloud:
         raise_if_not_https(options.cloud)
+    if not is_moved_to_cloud(code_root, options):
+        print("Nothing moved; this project stays on the free version")
+        return
     added = set_up(code_root, project, decisions, options.command, options.tools, options.cloud)
     for path in added:
         print(f"Hooks added to {path.relative_to(code_root)}")
@@ -338,6 +388,36 @@ def run_setup(options: argparse.Namespace) -> None:
         print(note)
     offer_search_by_meaning()
     print(READY)
+
+
+def is_moved_to_cloud(code_root: Path, options: argparse.Namespace) -> bool:
+    """False only when the person was asked and wants to stay on the free version."""
+    # Imported here, as every hook starts through this file and needs none of it.
+    from decreta import bringing_in
+
+    try:
+        existing = find_project(code_root)
+    except NotAnDecretaProjectError:
+        return True
+    if existing.code_root != code_root:
+        return True
+    server = options.cloud or existing.cloud_server
+    if server is None:
+        return True
+    if options.cloud and existing.cloud_server not in (None, options.cloud.rstrip("/")):
+        raise CommandError(f"This project is already on {existing.cloud_server}")
+    if options.cloud and options.project not in (None, existing.name):
+        raise CommandError(
+            f"This project is called {existing.name} already; leave out --project to keep its name"
+        )
+    try:
+        is_moved = bringing_in.bring_in(code_root, server, bool(options.cloud), options.decisions)
+    except cloud.CloudError as problem:
+        raise CommandError(
+            f"{problem}\nThe move is not finished, and nothing is lost. Once that is solved, "
+            "run this again"
+        ) from problem
+    return is_moved or existing.cloud_server is not None
 
 
 # The last line of setup. Agents are asked to pass it on, never to star for the person.

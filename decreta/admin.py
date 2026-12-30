@@ -181,15 +181,21 @@ def start_subscription(server: str, options: argparse.Namespace) -> None:
     browser_login.open_in_browser(page["url"], "Pay")
 
 
-def change(server: str, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+def change(
+    server: str,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None = None,
+    timeout: float = cloud.TIMEOUT_SECONDS,
+) -> Any:
     """Asks an admin in the browser first, unless they did within the hour."""
     permit = cloud.token_for(kept_as(server), PERMITS_FILE)
     if permit:
         try:
-            return cloud.request_with_token(server, permit, method, path, body)
+            return cloud.request_with_token(server, permit, method, path, body, timeout)
         except cloud.CloudSignedOutError:
             pass
-    return cloud.request_with_token(server, new_permit(server), method, path, body)
+    return cloud.request_with_token(server, new_permit(server), method, path, body, timeout)
 
 
 def new_permit(server: str) -> str:
