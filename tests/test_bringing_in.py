@@ -148,7 +148,8 @@ def test_what_cannot_move_stays_with_its_reason_and_no_link_names_it(
     assert server.kept[mine.id].related == ()
     assert "Without some of their links" in said and "mine" in said
     left = {path.stem for path in entry_files_in(free / ".decreta")}
-    assert left == {bobs.id, odd.id}
+    # Its file waits too, so that running this again can add the links.
+    assert left == {bobs.id, odd.id, mine.id}
 
 
 def test_an_unreadable_decision_is_named(
@@ -283,15 +284,16 @@ def test_files_that_cannot_be_put_away_are_said_and_taken_next_time(
     assert (server.requests, entry_files_in(free / ".decreta")) == (1, [])
 
 
-def test_plain_setup_goes_on_when_what_is_left_cannot_move(
-    server: Server, free: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("arguments", [[], ["--cloud", SERVER]])
+def test_setup_goes_on_when_what_is_left_cannot_move(
+    server: Server, free: Path, capsys: pytest.CaptureFixture[str], arguments: list[str]
 ) -> None:
     decide(free, "mine")
     config = {"project": "shop", "cloud": SERVER}
     (free / ".decreta" / "config.json").write_text(json.dumps(config), encoding="utf-8")
     server.me["access"] = "viewer"
 
-    assert main(["setup"]) == 0
+    assert main(["setup", *arguments]) == 0
     assert "only read" in capsys.readouterr().out
     assert (free / ".claude" / "settings.json").exists()
 
@@ -306,3 +308,38 @@ def test_a_project_keeps_its_name_and_its_server(
     (free / ".decreta" / "config.json").write_text(json.dumps(config), encoding="utf-8")
     assert main(["setup", *arguments]) == 1
     assert config_of(free) == config
+
+
+def test_a_link_left_out_is_added_once_what_it_names_is_there(
+    server: Server, free: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bobs = decide(free, "bobs", author="bob@example.com")
+    mine = decide(free, "mine", related=(bobs.id,))
+    assert main(["setup", "--cloud", SERVER]) == 0
+    assert "Run this again" in capsys.readouterr().out
+    assert server.kept[mine.id].related == ()
+
+    server.kept[bobs.id] = bobs
+    assert main(["setup", "--cloud", SERVER]) == 0
+    assert server.kept[mine.id].related == (bobs.id,)
+    assert entry_files_in(free / ".decreta") == []
+
+
+def test_a_folder_that_is_not_there_keeps_the_free_version(
+    server: Server, free: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["setup", "--cloud", SERVER, "--decisions", "../nope"]) == 1
+    assert "There is no folder" in capsys.readouterr().err
+    assert "cloud" not in config_of(free)
+
+
+def test_plain_setup_names_what_will_not_move(
+    server: Server, free: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    entry = decide(free, "mine", author=ON_CLOUD)
+    server.kept[entry.id] = replace(entry, body="Changed on Cloud.\n")
+    config = {"project": "shop", "cloud": SERVER}
+    (free / ".decreta" / "config.json").write_text(json.dumps(config), encoding="utf-8")
+
+    assert main(["setup"]) == 0
+    assert "'mine': already on Cloud with other wording" in capsys.readouterr().out

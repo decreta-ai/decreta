@@ -11,13 +11,14 @@ Only company-wide entries already merged are filed. A topic is shown to everyone
 entry, or one still on an unmerged branch, would show it to people who may not see it."""
 
 from collections.abc import Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from decreta import git
 from decreta.claude import reply_from_an_agent
 from decreta.context import entries_for, stages_in
 from decreta.entry import (
     Entry,
+    current_time,
     new_entry,
     raise_if_invalid,
     with_contributor,
@@ -85,6 +86,29 @@ def file_into_topics(project: Project, author: str, branch: str | None) -> str:
     filing = filing_from(reply, open_topics, {entry.id for entry in batch}, locked_titles)
     save_all(project, entries_to_save(project, filing, open_topics, author, branch))
     return summary_of_filing(filing, len(waiting) - len(batch))
+
+
+def topics_changed_by_moving(
+    decision_id: str, topics: list[Entry], to: Entry | None, person: str
+) -> list[Entry]:
+    """Those of `topics` that change so that `decision_id` is only in `to`, or in none. The one
+    it joins comes first, so a move cut short never leaves it out of both."""
+    joined = []
+    if to is not None and decision_id not in to.related:
+        joined = [with_contributor(with_related_added(to, (decision_id,)), person)]
+    left = [
+        with_contributor(
+            replace(
+                topic,
+                related=tuple(other for other in topic.related if other != decision_id),
+                updated_at=current_time(),
+            ),
+            person,
+        )
+        for topic in topics
+        if decision_id in topic.related and (to is None or topic.id != to.id)
+    ]
+    return joined + left
 
 
 def is_shared_topic(entry: Entry) -> bool:
@@ -183,22 +207,28 @@ def entries_to_save(
         with_contributor(with_related_added(by_id[topic_id], tuple(members)), author)
         for topic_id, members in filing.additions.items()
     ]
-    base_commit = git.base_commit(project.code_root, project.main_branch)
     created = [
-        new_entry(
-            "topic",
-            new.title,
-            new.summary,
-            "company",
-            author,
+        replace(
+            new_topic(project, new.title, author, branch),
+            body=new.summary,
             related=tuple(new.members),
-            repo=project.repo,
-            branch=branch,
-            base_commit=base_commit,
         )
         for new in filing.new_topics
     ]
     return grown + created
+
+
+def new_topic(project: Project, title: str, author: str, branch: str | None) -> Entry:
+    return new_entry(
+        "topic",
+        title,
+        "",
+        "company",
+        author,
+        repo=project.repo,
+        branch=branch,
+        base_commit=git.base_commit(project.code_root, project.main_branch),
+    )
 
 
 def save_all(project: Project, entries: list[Entry]) -> None:

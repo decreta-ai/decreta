@@ -4,8 +4,8 @@ import pytest
 
 from decreta.cli import main
 from decreta.entry import Entry
-from decreta.entry_folder import entry_with_id
-from decreta.project import Project, current_reader, entry_visible_to
+from decreta.entry_folder import entry_with_id, read_folder
+from decreta.project import Project, current_reader, entry_visible_to, find_project
 from tests.conftest import commit_a_change, git
 
 
@@ -296,3 +296,42 @@ def test_a_decision_records_the_claude_session_that_made_it(
 
     assert entry is not None
     assert entry.contributors == ("claude-session:abc-123",)
+
+
+def topics_of(alice: Path) -> dict[str, list[str]]:
+    topics = [one for one in entries_in(alice) if one.type == "topic"]
+    return {topic.title: list(topic.related) for topic in topics if topic.related}
+
+
+def entries_in(alice: Path) -> list[Entry]:
+    return read_folder(find_project(alice).decisions_folder).entries
+
+
+def test_a_decision_moves_between_topics_by_name_even_when_locked(
+    alice: Path, an_entry_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["lock", an_entry_id]) == 0
+    decision = next(one for one in entries_in(alice) if one.id == an_entry_id)
+
+    assert main(["update", an_entry_id, "--topic", "Payments"]) == 0
+    assert topics_of(alice) == {"Payments": [an_entry_id]}
+    assert main(["update", an_entry_id, "--topic", "Queues"]) == 0
+    assert topics_of(alice) == {"Queues": [an_entry_id]}
+    assert main(["update", an_entry_id, "--topic", "payments"]) == 0
+    assert topics_of(alice) == {"Payments": [an_entry_id]}
+    assert len([one for one in entries_in(alice) if one.type == "topic"]) == 2
+    assert main(["update", an_entry_id, "--no-topic"]) == 0
+    assert topics_of(alice) == {}
+    assert decision in entries_in(alice)
+
+
+def test_a_private_decision_is_never_named_by_a_topic(
+    alice: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(alice)
+    main(["record", "--title", "Mine", "--body", "Why.", "--visibility", "private"])
+    entry_id = capsys.readouterr().out.split()[0]
+
+    assert main(["update", entry_id, "--topic", "Payments"]) == 1
+    assert "Not everyone who sees that topic" in capsys.readouterr().err
+    assert entries_in(alice) == []

@@ -109,6 +109,11 @@ def parser() -> argparse.ArgumentParser:
         default=[],
         help="add a PR, ticket or link, or commit:SHA once its code is committed",
     )
+    topic = update.add_mutually_exclusive_group()
+    topic.add_argument(
+        "--topic", help="move it to this topic, by name or id; a new name makes a new topic"
+    )
+    topic.add_argument("--no-topic", action="store_true", help="take it out of its topic")
     update.set_defaults(run=run_update)
 
     show = subcommands.add_parser("show", help="print one entry")
@@ -234,6 +239,13 @@ def run_record(options: argparse.Namespace) -> None:
 
 def run_update(options: argparse.Namespace) -> None:
     project = this_project()
+    if options.topic is not None or options.no_topic:
+        move_to_topic(project, existing_entry(project, options.id), options.topic)
+        if not any([options.title, options.body, options.why]) and not any(
+            [options.tag, options.related, options.source]
+        ):
+            print(options.id)
+            return
     entry = unlocked(existing_entry(project, options.id))
     changed = as_changed(
         entry, options.title or entry.title, options.body or entry.body, options.why
@@ -247,6 +259,28 @@ def run_update(options: argparse.Namespace) -> None:
     save(project, with_agent_session(with_contributor(changed, current_reader(project).email)))
     print(entry.id)
     print_decisions_near(project, changed)
+
+
+def move_to_topic(project: Project, decision: Entry, named: str | None) -> None:
+    """A decree can be moved too: its topic holds the link, so the decree itself is unchanged."""
+    if decision.type == "topic":
+        raise CommandError("A topic cannot be put in a topic")
+    person = current_reader(project).email
+    known = [one for one in entries_for(project, stages_in(project)) if one.type == "topic"]
+    to = None
+    if named is not None:
+        name = named.strip()
+        if not name:
+            raise CommandError("Name the topic, or use --no-topic to take it out of its topic")
+        to = next((one for one in known if name.casefold() in (one.id, one.title.casefold())), None)
+        to = to or topics.new_topic(project, name, person, branch_to_record_on(project))
+        if not is_seen_by_every_reader_of(to, decision):
+            raise CommandError("Not everyone who sees that topic may see this decision")
+    changed = topics.topics_changed_by_moving(decision.id, known, to, person)
+    for topic in changed:
+        unlocked(topic)
+    for topic in changed:
+        save(project, topic)
 
 
 def print_decisions_near(project: Project, entry: Entry) -> None:

@@ -72,14 +72,18 @@ def bring_in(code_root: Path, server: str, is_asked_for: bool, named_folder: str
     it was never shared and nobody has said it may be."""
     if not (code_root / CONFIG_FILE).is_file():
         return True
-    free = on_the_free_version(find_project(code_root), named_folder)
-    if not is_asked_for:
+    project = find_project(code_root)
+    free = on_the_free_version(project, named_folder)
+    is_folder_named = is_asked_for and named_folder is not None
+    if project.cloud_server is not None:
         try:
-            move_over(free, server, is_asked_for, is_folder_named=False)
+            move_over(free, server, is_asked_for, is_folder_named)
         except cloud.CloudError as problem:
             print(f"Decisions in {free.decisions_folder} were not moved to Cloud: {problem}")
         return True
-    if not move_over(free, server, is_asked_for, is_folder_named=named_folder is not None):
+    if not free.decisions_folder.is_dir():
+        raise cloud.CloudError(f"There is no folder {free.decisions_folder} to move decisions from")
+    if not move_over(free, server, is_asked_for, is_folder_named):
         return False
     point_at(code_root, server)
     return True
@@ -110,14 +114,16 @@ def move_over(free: Project, server: str, is_asked_for: bool, is_folder_named: b
                 f"{counted(len(new))} in {free.decisions_folder} not on Decreta Cloud yet. "
                 f"To move them there: decreta setup --cloud {server}"
             )
+            report(free, me, move, 0)
             return True
         if not is_agreed(free, me, len(new), is_folder_named):
             return False
         prepare_teams(server, me, move)
+    sent_count = 0
     if new or is_asked_for:
         sent_count = send(free, server, me, move, found)
         put_away(free, move, found)
-        report(free, me, move, sent_count)
+    report(free, me, move, sent_count)
     return True
 
 
@@ -369,7 +375,7 @@ def put_away(free: Project, move: Move, found: dict[str, Entry]) -> None:
         kept.mkdir(parents=True, exist_ok=True)
         for entry_id, entry in list(move.going.items()):
             path = file_for(folder, entry_id)
-            if not path.exists():
+            if not path.exists() or is_waiting_for_a_link(entry, move, found):
                 continue
             if entry_in_file(path) != found[entry_id]:
                 move.leave([entry_id], f"{entry.title!r}: changed here during the move")
@@ -383,6 +389,13 @@ def put_away(free: Project, move: Move, found: dict[str, Entry]) -> None:
         print(f"All of it is on Cloud, but some files could not be put in {kept}: {problem}")
 
 
+def is_waiting_for_a_link(entry: Entry, move: Move, found: dict[str, Entry]) -> bool:
+    """Its file stays, so that running this again, once what it links to is on Cloud, adds the
+    link."""
+    missing = links_of(entry) - links_of(move.there[entry.id])
+    return any(other in found and other not in move.there for other in missing)
+
+
 def report(free: Project, me: dict[str, Any], move: Move, sent_count: int) -> None:
     if sent_count:
         print(f"Moved {counted(sent_count)} to {me['organisation']}")
@@ -393,12 +406,14 @@ def report(free: Project, me: dict[str, Any], move: Move, sent_count: int) -> No
     short = [
         one.title
         for one in move.going.values()
-        if is_own_or_admin(one, me) and not links_of(one) <= links_of(move.there[one.id])
+        if one.id in move.there
+        and is_own_or_admin(one, me)
+        and not links_of(one) <= links_of(move.there[one.id])
     ]
     if short:
         print(
             f"Without some of their links, to decisions not on Cloud or that not all their "
-            f"readers may see: {', '.join(short)}"
+            f"readers may see: {', '.join(short)}. Run this again once those are there"
         )
 
 
