@@ -106,6 +106,18 @@ def test_signing_in_to_another_organisation_leaves_the_permission_behind(
     assert cloud.token_for(admin.kept_as(SERVER), PERMITS_FILE) is None
 
 
+def test_a_sign_in_while_the_browser_waits_does_not_get_the_permission(
+    server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def sign_in_meanwhile(*_: object, **__: object) -> dict[str, str]:
+        cloud.save_token(SERVER, "device in another")
+        return {"token": server.good_permit, "organisation": "shop"}
+
+    monkeypatch.setattr(browser_login, "answer_from_browser", sign_in_meanwhile)
+    assert run("teams", "add", "ops") == 0
+    assert cloud.token_for(admin.kept_as(SERVER), PERMITS_FILE) is None
+
+
 def test_a_server_without_these_commands_says_so(
     server: Server, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

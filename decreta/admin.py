@@ -196,6 +196,8 @@ def new_permit(server: str) -> str:
     # Imported here, as every hook starts through this file and needs none of it.
     from decreta import browser_login
 
+    # Worked out first, as another sign-in can happen while the browser waits.
+    kept = kept_as(server)
     me = cloud.request(server, "GET", "/v1/me")
     if not me["is_admin"]:
         raise cloud.CloudError(f"Only an admin of {me['organisation']} can do this")
@@ -208,7 +210,7 @@ def new_permit(server: str) -> str:
             f"This device is connected to {me['organisation']}, but the browser is in "
             f"{given['organisation']}. Switch organisation there, and run it again"
         )
-    cloud.save_token(kept_as(server), given["token"], PERMITS_FILE)
+    cloud.save_token(kept, given["token"], PERMITS_FILE)
     return str(given["token"])
 
 
