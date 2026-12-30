@@ -7,11 +7,11 @@ import os
 import subprocess
 import sys
 import urllib.parse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from decreta import cloud, git, graph, history, indexing, search, sharing, topics
+from decreta import admin, cloud, git, graph, history, indexing, search, sharing, topics
 from decreta.context import (
     context_for_session_start,
     entries_for,
@@ -183,10 +183,7 @@ def parser() -> argparse.ArgumentParser:
     login.add_argument("--token", help="the personal token itself, for scripts")
     login.set_defaults(run=run_login)
 
-    billing = subcommands.add_parser(
-        "billing", help="your Decreta Cloud plan, and where an admin changes it"
-    )
-    billing.set_defaults(run=run_billing)
+    admin.add_commands(subcommands, on_cloud_server)
 
     share = subcommands.add_parser("share", help="push the decisions about pushed code")
     share.add_argument("--from-pre-push", metavar="REMOTE", help=argparse.SUPPRESS)
@@ -404,17 +401,20 @@ def raise_if_not_https(server: str) -> None:
         )
 
 
-def run_billing(options: argparse.Namespace) -> None:
-    server = this_project().cloud_server
-    if server is None:
-        raise CommandError("This project is not on Decreta Cloud; see decreta setup --cloud")
-    try:
-        status = cloud.request(server, "GET", "/v1/billing")
-    except cloud.CloudError as problem:
-        raise CommandError(str(problem)) from problem
-    print(f"{status['organisation']}: {status['plan']} plan, {status['seats']} seats")
-    # Only a person may change the plan, so it is changed in the web app, never with a token.
-    print(f"An admin changes the plan, cards and invoices at {status['billing_url']}")
+def on_cloud_server(run: admin.Run) -> Callable[[argparse.Namespace], None]:
+    """Runs one of admin.py's commands on the server asked for, or this project's."""
+
+    def run_there(options: argparse.Namespace) -> None:
+        server = getattr(options, "server", None) or this_project().cloud_server
+        if server is None:
+            raise CommandError("This project is not on Decreta Cloud; see decreta setup --cloud")
+        raise_if_not_https(server)
+        try:
+            run(server, options)
+        except cloud.CloudError as problem:
+            raise CommandError(str(problem)) from problem
+
+    return run_there
 
 
 def run_share(options: argparse.Namespace) -> None:

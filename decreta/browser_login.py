@@ -12,17 +12,23 @@ import threading
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 from decreta import cloud
 
 WAIT_SECONDS = 10 * 60
-NOTHING_HERE = "Nothing is waiting for this. Run decreta login again."
+NOTHING_HERE = "Nothing is waiting for this. Run the command again."
 
 
 def token_from_browser(server: str) -> str:
+    return str(answer_from_browser(server, "Press Connect")["token"])
+
+
+def answer_from_browser(server: str, press: str, **more: str) -> dict[str, Any]:
+    """What the server gave once the person pressed yes: a token, and the organisation."""
     server = server.rstrip("/")
     state, secret = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-    answers: queue.Queue[str | cloud.CloudError] = queue.Queue()
+    answers: queue.Queue[dict[str, Any] | cloud.CloudError] = queue.Queue()
     with ThreadingHTTPServer(
         ("127.0.0.1", 0), listener_for(server, state, secret, answers)
     ) as here:
@@ -31,8 +37,9 @@ def token_from_browser(server: str) -> str:
             "port": here.server_port,
             "state": state,
             "challenge": hashlib.sha256(secret.encode("ascii")).hexdigest(),
+            **more,
         }
-        open_in_browser(f"{server}/connect?{urllib.parse.urlencode(asked)}")
+        open_in_browser(f"{server}/connect?{urllib.parse.urlencode(asked)}", press)
         try:
             answer = answers.get(timeout=WAIT_SECONDS)
         except queue.Empty:
@@ -44,15 +51,15 @@ def token_from_browser(server: str) -> str:
     return answer
 
 
-def open_in_browser(address: str) -> None:
+def open_in_browser(address: str, press: str) -> None:
     # Printed at once even through a pipe, as an agent running this shows it to the person.
-    print(f"Press Connect in your browser. If it did not open, go to:\n{address}", flush=True)
+    print(f"{press} in your browser. If it did not open, go to:\n{address}", flush=True)
     # In a thread, as a browser inside the terminal holds this up until it is closed.
     threading.Thread(target=webbrowser.open, args=(address,), daemon=True).start()
 
 
 def listener_for(
-    server: str, state: str, secret: str, answers: "queue.Queue[str | cloud.CloudError]"
+    server: str, state: str, secret: str, answers: "queue.Queue[dict[str, Any] | cloud.CloudError]"
 ) -> type[BaseHTTPRequestHandler]:
     class Listener(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -69,9 +76,9 @@ def listener_for(
                 # Even if the browser has gone, as the token is already made.
                 answers.put(answer)
 
-        def show(self, answer: str | cloud.CloudError) -> None:
+        def show(self, answer: dict[str, Any] | cloud.CloudError) -> None:
             if isinstance(answer, cloud.CloudError):
-                return self.say(400, f"This device is not connected: {answer}")
+                return self.say(400, f"Nothing was allowed: {answer}")
             self.send_response(303)
             self.send_header("Location", f"{server}/connected")
             self.end_headers()
@@ -88,13 +95,14 @@ def listener_for(
     return Listener
 
 
-def answer_to_code(server: str, code: str, secret: str) -> str | cloud.CloudError:
-    """The token, or why there is none."""
+def answer_to_code(server: str, code: str, secret: str) -> dict[str, Any] | cloud.CloudError:
+    """What holds the token, or why there is none."""
     if not code:
         return cloud.CloudRefusedError("it was cancelled in the browser")
     body = {"code": code, "secret": secret}
     try:
-        return str(cloud.request_with_token(server, None, "POST", "/v1/login", body)["token"])
+        answer = cloud.request_with_token(server, None, "POST", "/v1/login", body)
+        return {**answer, "token": str(answer["token"])}
     except cloud.CloudError as problem:
         return problem
     except (ValueError, KeyError, TypeError):
