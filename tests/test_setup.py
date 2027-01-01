@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from decreta import cli
+from decreta.bringing_in import share_the_config
 from decreta.cli import main
 from decreta.context import context_for_session_start
 from decreta.project import everything_in, find_project
@@ -115,6 +116,18 @@ def test_team_shares_the_decisions_through_the_repo(
     assert main(["setup"]) == 0
     assert "/.decreta/" not in (bob / ".gitignore").read_text("utf-8")
     assert [entry.title for entry in everything_in(find_project(bob)).entries] == ["Use Postgres"]
+
+
+def test_team_shares_the_decisions_of_a_project_back_from_cloud(
+    alice: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_up_fresh(alice, monkeypatch)
+    assert main(["record", "--title", "Use Postgres", "--body", "Joins."]) == 0
+    share_the_config(alice)
+
+    assert main(["team"]) == 0
+
+    assert ".decreta/use-postgres-" in git(alice, "status", "--porcelain", "--untracked-files=all")
 
 
 def test_a_cloud_project_cannot_be_shared_through_the_repo(

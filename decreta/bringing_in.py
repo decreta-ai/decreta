@@ -30,7 +30,7 @@ from decreta.project import (
     find_project,
     folder_in_decreta_home,
 )
-from decreta.setup import IGNORED_DECISIONS
+from decreta.setup import IGNORED_BUT_THE_CONFIG, IGNORED_DECISIONS
 from decreta.visibility import can_see, is_seen_by_every_reader_of
 
 # One request holds at most this much, so the server answers it within a few seconds.
@@ -41,8 +41,6 @@ DEFAULT_FOLDER = ".decreta"
 WORDED_DIFFERENTLY = (
     "already on Cloud with other wording; compare the two, then `decreta update` it"
 )
-# Once the project is on Cloud its config is shared, and anything left beside it still is not.
-IGNORED_BUT_THE_CONFIG = ["/.decreta/*", "!/.decreta/config.json"]
 
 
 @dataclass

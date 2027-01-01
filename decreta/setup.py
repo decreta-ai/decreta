@@ -96,6 +96,8 @@ def add_hooks(path: Path, hooks: Settings, version: int | None = None) -> Path:
 
 
 IGNORED_DECISIONS = "/.decreta/"
+# Once the project is on Cloud its config is shared, and anything left beside it still is not.
+IGNORED_BUT_THE_CONFIG = ["/.decreta/*", "!/.decreta/config.json"]
 OUTSIDE_A_REPO = (
     "This folder is not a Git repo, so decisions are kept on this machine only and never "
     "committed. This setup cannot switch to a team directly: to share later, run "
@@ -156,7 +158,9 @@ def share_through_code_repo(project: Project) -> str:
     gitignore = project.code_root / ".gitignore"
     if gitignore.exists():
         lines = gitignore.read_text("utf-8").splitlines()
-        kept = [line for line in lines if line != IGNORED_DECISIONS]
+        # The second kind is left by a project that was on Cloud and has come back.
+        ignoring = (IGNORED_DECISIONS, *IGNORED_BUT_THE_CONFIG)
+        kept = [line for line in lines if line not in ignoring]
         gitignore.write_text("".join(f"{line}\n" for line in kept), "utf-8")
     return (
         "Decisions in .decreta are now shared through this repo. Commit .decreta and push; "
