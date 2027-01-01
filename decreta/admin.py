@@ -90,6 +90,8 @@ def add_member(server: str, options: argparse.Namespace) -> None:
     body = {"email": options.email, "access": options.role, "teams": options.team}
     added = change(server, "POST", MEMBERS, body)
     print(f"Added {line_about(added)}")
+    if added.get("is_emailed"):
+        print("Emailed them how to sign in")
     print_warning(added)
 
 
